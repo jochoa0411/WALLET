@@ -140,10 +140,11 @@ var DEF = {
       { n: 'Inicial', desde: 0, b: '', mult: 1 }, { n: 'Bronce', desde: 5, b: '', mult: 1 },
       { n: 'Plata', desde: 15, b: '', mult: 1 }, { n: 'Oro', desde: 30, b: '', mult: 1 }] },
     pasos: {}, pasosOculto: false,
+    ref: { activo: true, puntos: 50, sellos: 1 },
     modo: 'sellos', minimo: 0,
     pts: { gasto: 1, puntos: 1, valor: 0.05, premios: [{ n: 'Q25 de descuento', pts: 500 }, { n: 'Un diseño de uñas gratis', pts: 1500 }] },
     portal: {
-      descripcion: '', horario: '', direccion: '', whatsapp: '', instagram: '', facebook: '', tiktok: '', web: '', waze: '',
+      descripcion: '', vales: [], horario: '', direccion: '', whatsapp: '', instagram: '', facebook: '', tiktok: '', web: '', waze: '',
       condiciones: 'Cada compra con factura suma a la tarjeta, en sellos o en puntos según el programa.\nEl avance vence 12 meses después de la última compra. Los premios de sellos ya ganados se conservan.\nEl premio no se cambia por efectivo ni se combina con otras promociones.\nMostrar el código QR en caja antes de pagar.\nSi se pierde la tarjeta, avisar en tienda para bloquearla.',
       premios: []
     },
@@ -160,7 +161,7 @@ function clone(o) { return JSON.parse(JSON.stringify(o)); }
 function load() {
   try {
     var r = JSON.parse(localStorage.getItem(KEY));
-    if (r && r.config && Array.isArray(r.clientes)) { r.config = Object.assign({}, DEF.config, r.config); r.config.plantillas = Object.assign({}, DEF.config.plantillas, r.config.plantillas); r.config.portal = Object.assign({}, DEF.config.portal, r.config.portal); r.config.pts = Object.assign({}, DEF.config.pts, r.config.pts); r.config.niveles = Object.assign({}, DEF.config.niveles, r.config.niveles); return r; }
+    if (r && r.config && Array.isArray(r.clientes)) { r.config = Object.assign({}, DEF.config, r.config); r.config.plantillas = Object.assign({}, DEF.config.plantillas, r.config.plantillas); r.config.portal = Object.assign({}, DEF.config.portal, r.config.portal); r.config.pts = Object.assign({}, DEF.config.pts, r.config.pts); r.config.niveles = Object.assign({}, DEF.config.niveles, r.config.niveles); r.config.ref = Object.assign({}, DEF.config.ref, r.config.ref); return r; }
   } catch (e) {}
   return clone(DEF);
 }
@@ -313,6 +314,13 @@ function applyTheme() {
 }
 
 /* ---------- Reglas de negocio ---------- */
+function bonoReferido(c, cajero) {
+  var R = S.config.ref, r = c.refPor && c.compras === 1 ? byId(c.refPor) : null;
+  if (!R || !R.activo || !r || r.id === c.id || c.refPagado) return;
+  c.refPagado = true;
+  if (esP()) { var b = Math.max(0, Math.floor(Number(R.puntos) || 0)); if (!b) return; r.puntos = pts(r) + b; r.historial.push({ t: 'ajuste', f: now(), nota: 'Bono por referir a ' + c.nombre + ': +' + b + ' puntos', puntos: b, cajero: cajero }); }
+  else { var b2 = Math.max(0, Math.floor(Number(R.sellos) || 0)); if (!b2) return; r.compras += b2; r.historial.push({ t: 'ajuste', f: now(), nota: 'Bono por referir a ' + c.nombre + ': +' + b2 + (b2 === 1 ? ' sello' : ' sellos'), cajero: cajero }); }
+}
 function comprar(c, factura, cajero, monto) {
   if (c.bloqueada) return { ok: false, msg: 'Tarjeta bloqueada' };
   factura = String(factura || '').trim();
@@ -342,6 +350,7 @@ function comprar(c, factura, cajero, monto) {
   if (mt > 0) h.monto = mt;
   if (esP()) { c.puntos = pts(c) + g; h.puntos = g; }
   c.historial.push(h);
+  bonoReferido(c, cajero);
   save();
   if (esP()) return { ok: true, msg: 'Compra sumada: +' + g + ' puntos' };
   return { ok: true, msg: prem(c) > antes ? 'Compra sumada. Ganó un premio' : prem(c) > 0 ? 'Compra sumada. Tiene premio sin canjear' : 'Compra sumada' };
@@ -517,6 +526,7 @@ function route() {
   if (p[0] === 'portal') return vPortal(p[1]);
   if (p[0] === 'caja') return gate(vCaja);
   if (p[0] === 'panel') return gate(vPanel);
+  if (p[0] === 'registro' && p[1]) sessionStorage.setItem('ref', p[1].toUpperCase());
   return vRegistro();
 }
 function gate(view) {
@@ -619,6 +629,22 @@ function wazeUrl(P) {
 function lineas(t) { return String(t || '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean); }
 function ul(arr) { return '<ul style="padding-left:18px;display:flex;flex-direction:column;gap:6px;line-height:1.5;font-size:14px">' + arr.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'; }
 function sec(t, body) { return '<div class="card stack"><h2 style="margin:0">' + t + '</h2>' + body + '</div>'; }
+var PLANTILLA_COND = [
+  'Para participar hay que ser mayor de 18 años y tener una sola tarjeta por persona.',
+  'La tarjeta es personal e intransferible. Solo su titular puede canjear premios.',
+  'Cada compra con factura suma al programa. Sin factura no se registra.',
+  'Los premios no tienen valor en efectivo ni se combinan con otras promociones, salvo que se indique.',
+  'Los premios pueden tener límite de tiempo o de existencias.',
+  'El avance vence después de los meses sin compras que indique el negocio. Los premios ya ganados se conservan salvo aviso.',
+  'Los niveles pueden reiniciarse cada año. Se avisará antes de la fecha de reinicio.',
+  'Para canjear, mostrar el código QR y un documento de identidad si se solicita.',
+  'Si se pierde la tarjeta, avisar en tienda para bloquearla.',
+  'Tus datos se usan solo para tu programa de recompensas y para enviarte promociones si lo aceptaste. Puedes pedir corregirlos o eliminarlos en cualquier momento.',
+  'El negocio puede modificar estas condiciones y las avisará por sus canales.'].join('\n');
+function valesActivos() {
+  var n = new Date(), hoy = n.getFullYear() + '-' + ('0' + (n.getMonth() + 1)).slice(-2) + '-' + ('0' + n.getDate()).slice(-2), hm = ('0' + n.getHours()).slice(-2) + ':' + ('0' + n.getMinutes()).slice(-2);
+  return (S.config.portal.vales || []).filter(function (v) { return !v.hasta || v.hasta >= hoy; }).map(function (v) { return { n: v.n, d: v.d, hasta: v.hasta, hora: v.hora, ya: !v.hora || v.hora <= hm }; });
+}
 var ptabC = 'inicio', portalId = null;
 function vPortal(id) {
   var cfg = S.config, P = cfg.portal, m = cfg.meta, c = id ? byId(String(id).toUpperCase()) : null, h = '', X = {};
@@ -661,6 +687,12 @@ function vPortal(id) {
     '<div class="list"><div><span><b>' + esc(cfg.premio) + '</b><span class="muted small" style="display:block">Al completar ' + m + ' compras</span></span><span class="pill acc">Premio principal</span></div>' +
     extra.map(function (q) { return '<div><span><b>' + esc(q.n) + '</b>' + (q.d ? '<span class="muted small" style="display:block">' + esc(q.d) + '</span>' : '') + '</span></div>'; }).join('') + '</div>');
   X.premios = h; h = '';
+  var vls = valesActivos();
+  X.vales = vls.length ? sec('Vales y promociones', '<div class="list">' + vls.map(function (v) {
+    return '<div><span><b>' + esc(v.n) + '</b>' + (v.d ? '<span class="muted small" style="display:block">' + esc(v.d) + '</span>' : '') +
+      '<span class="muted small" style="display:block">' + (v.hasta ? 'Válido hasta ' + v.hasta.split('-').reverse().join('/') : 'Sin fecha de fin') + (v.hora ? ' · desde las ' + esc(v.hora) : '') + '</span></span>' +
+      '<span class="pill ' + (v.ya ? 'ok' : 'acc') + '">' + (v.ya ? 'Disponible' : 'Hoy desde ' + esc(v.hora)) + '</span></div>';
+  }).join('') + '</div>') : '';
   if (S.config.niveles.activo) {
     var nl = nivelesLista(), ac = c ? nivelDe(c).actual : null;
     h += sec('Niveles', '<p class="muted small" style="line-height:1.5">Se alcanzan por ' + (S.config.niveles.metrica === 'gasto' ? 'lo que has gastado en total' : S.config.niveles.metrica === 'puntos' ? 'los puntos acumulados en total' : 'el total de visitas') + '. Canjear premios no baja tu nivel.' + (S.config.niveles.anual ? ' Los niveles se reinician cada 1 de enero.' : '') + '</p><div class="list">' +
@@ -697,15 +729,20 @@ function vPortal(id) {
     h += sec('Historial', mov ? '<div class="list">' + mov + '</div>' : '<p class="muted small">Aún no hay movimientos.</p>');
     X.mov = h; h = '';
     var dat = [['Nombre', c.nombre], ['Teléfono', c.telefono], ['Correo', c.correo], ['Cumpleaños', c.cumple ? c.cumple.replace('-', '/') : ''], ['Código de tu tarjeta', c.id]].filter(function (r) { return r[1]; });
-    X.cuenta = sec('Mis datos', '<div class="list">' + dat.map(function (r) { return '<div><span class="muted small">' + r[0] + '</span><b style="font-size:14px">' + esc(r[1]) + '</b></div>'; }).join('') + '</div>' +
+    var R = S.config.ref, base = location.href.split('#')[0], lnk = base + '#/registro/' + c.id;
+    X.ref = R && R.activo ? sec('Invita a tus amigos', '<p style="font-size:14px;line-height:1.5">Cuando un amigo se registre con tu enlace y haga su primera compra, ganas <b>' + (esP() ? (R.puntos || 0) + ' puntos' : (R.sellos || 1) + (Number(R.sellos || 1) === 1 ? ' sello' : ' sellos')) + '</b>.</p>' +
+      '<div class="row"><a class="btn small" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent('Te invito a mi programa de recompensas en ' + S.config.negocio + ': ' + lnk) + '">Compartir por WhatsApp</a>' +
+      '<button type="button" class="btn small sec" data-a="copiarref" data-l="' + esc(lnk) + '">Copiar enlace</button></div>') : '';
+    X.mkt = sec('Preferencias', '<div class="list"><div><span><b>Promociones por WhatsApp</b><span class="muted small" style="display:block">' + (c.marketing === false ? 'No recibes promociones' : 'Recibes promociones y saludos de cumpleaños') + '</span></span><button type="button" class="btn small sec" data-a="mkt">' + (c.marketing === false ? 'Activar' : 'Desactivar') + '</button></div></div>');
+    X.cuenta = X.mkt + sec('Mis datos', '<div class="list">' + dat.map(function (r) { return '<div><span class="muted small">' + r[0] + '</span><b style="font-size:14px">' + esc(r[1]) + '</b></div>'; }).join('') + '</div>' +
       '<p class="muted small" style="line-height:1.5">Para corregir un dato o eliminar tu cuenta, avisa en tienda' + (digits(P.whatsapp).length >= 8 ? ' o escribe por WhatsApp' : '') + '.</p>');
   }
   if (!c) {
-    h = h0 + X.resumen + X.premios + X.niveles + X.como + X.cond + X.sobre + '</div><p class="mt"><a href="#/registro">Crear mi tarjeta</a></p>';
+    h = h0 + X.resumen + X.vales + X.premios + X.niveles + X.como + X.cond + X.sobre + '</div><p class="mt"><a href="#/registro">Crear mi tarjeta</a></p>';
   } else {
     var T = ptabC === 'beneficios' || ptabC === 'cuenta' ? ptabC : 'inicio';
-    var body = T === 'inicio' ? X.resumen + X.niveles
-      : T === 'beneficios' ? X.premios + X.como
+    var body = T === 'inicio' ? X.resumen + X.ref + X.niveles
+      : T === 'beneficios' ? X.vales + X.premios + X.como
       : X.mov + X.cuenta + X.sobre + X.cond;
     var tabs = [['inicio', 'Inicio'], ['beneficios', 'Mis beneficios'], ['cuenta', 'Mi cuenta']].map(function (t) {
       return '<button type="button" data-a="ptab" data-t="' + t[0] + '" class="' + (T === t[0] ? 'on' : '') + '"' + (T === t[0] ? ' aria-current="page"' : '') + '>' + t[1] + '</button>';
@@ -793,7 +830,7 @@ function msg(tpl, c) {
   return String(tpl || '').replace(/\{(\w+)\}/g, function (m, k) { return k in v ? v[k] : m; });
 }
 function listas() {
-  var n = new Date(), mes = n.getMonth() + 1, hace30 = new Date(n.getTime() - 30 * 864e5), vivos = S.clientes.filter(function (c) { return !c.bloqueada; });
+  var n = new Date(), mes = n.getMonth() + 1, hace30 = new Date(n.getTime() - 30 * 864e5), vivos = S.clientes.filter(function (c) { return !c.bloqueada && c.marketing !== false; });
   return {
     todos: vivos,
     inactivos: vivos.filter(function (c) { return new Date(actividad(c)) < hace30; }),
@@ -883,7 +920,12 @@ function vPanel(tabActual) {
     '<div class="field"><label for="nv-anual">Reinicio</label><select id="nv-anual"><option value="no"' + (!cfg.niveles.anual ? ' selected' : '') + '>Nunca: se acumula de por vida</option><option value="si"' + (cfg.niveles.anual ? ' selected' : '') + '>Cada año (1 de enero)</option></select></div>' +
     '<div class="field"><label for="nv-lista">Niveles (uno por línea: Nombre | desde | beneficio | multiplicador de puntos)</label><textarea id="nv-lista" style="min-height:130px" placeholder="Oro | 30 | Regalo de cumpleaños | 1.5">' + esc(nivelesLista().map(function (x) { return [x.n, x.desde, x.b || '', x.mult || 1].join(' | '); }).join('\n')) + '</textarea>' +
     '<span class="muted small">"Desde" es la cantidad mínima en la medida elegida. El beneficio y el multiplicador son opcionales; el multiplicador solo aplica en modalidad de puntos (1 = normal, 1.5 = 50% más puntos). El primer nivel debe empezar en 0.</span></div>' +
-    '<div class="err-t" id="nvErr" role="alert"></div><button class="btn">Guardar niveles</button></form>';
+    '<div class="err-t" id="nvErr" role="alert"></div><button class="btn">Guardar niveles</button></form>' +
+    '<h2 class="mt" id="s-ref">Invitar amigos</h2><form data-f="referidos" class="card stack" novalidate>' +
+    '<p class="muted small">Cada cliente recibe un enlace para invitar. Cuando el amigo hace su primera compra, quien lo invitó gana un bono.</p>' +
+    '<div class="row"><div class="field"><label for="rf-act">Invitaciones</label><select id="rf-act"><option value="si"' + (cfg.ref.activo ? ' selected' : '') + '>Activadas</option><option value="no"' + (!cfg.ref.activo ? ' selected' : '') + '>Desactivadas</option></select></div>' +
+    '<div class="field"><label for="rf-b">' + (esP() ? 'Puntos de bono' : 'Sellos de bono') + '</label><input id="rf-b" type="number" min="0" step="1" inputmode="numeric" value="' + (esP() ? cfg.ref.puntos : cfg.ref.sellos) + '"></div></div>' +
+    '<button class="btn">Guardar</button></form>';
   var pTienda =     '<h2 class="mt" id="s-portal">Portal del cliente</h2><form data-f="portal" class="card stack" novalidate>' +
     '<p class="muted small">Esto lo ve el cliente al entrar al portal desde su tarjeta. Lo que dejes vacío no se muestra.</p>' +
     '<div class="field"><label for="pt-desc">Sobre la tienda</label><textarea id="pt-desc" placeholder="Ej. Estudio de uñas en Palín. Manicure, pedicure y diseños a mano.">' + esc(cfg.portal.descripcion) + '</textarea></div>' +
@@ -896,7 +938,8 @@ function vPanel(tabActual) {
     '<div class="field"><label for="pt-tt">TikTok</label><input id="pt-tt" placeholder="@usuario" value="' + esc(cfg.portal.tiktok) + '"></div></div>' +
     '<div class="field"><label for="pt-web">Sitio web</label><input id="pt-web" inputmode="url" placeholder="www.tutienda.com" value="' + esc(cfg.portal.web) + '"></div>' +
     '<div class="field"><label for="pt-pre">Otros premios (uno por línea: Nombre | detalle)</label><textarea id="pt-pre" placeholder="Regalo de cumpleaños | Un detalle en el mes de tu cumpleaños">' + esc((cfg.portal.premios || []).map(function (q) { return q.n + (q.d ? ' | ' + q.d : ''); }).join('\n')) + '</textarea></div>' +
-    '<div class="field"><label for="pt-con">Condiciones (una por línea)</label><textarea id="pt-con" style="min-height:140px">' + esc(cfg.portal.condiciones) + '</textarea></div>' +
+    '<div class="field"><label for="pt-val">Vales y promociones (uno por línea: Nombre | detalle | válido hasta AAAA-MM-DD | desde hora HH:MM)</label><textarea id="pt-val" placeholder="Duo de café 2x1 | Solo de lunes a jueves | 2026-12-31 | 14:00">' + esc((cfg.portal.vales || []).map(function (v) { return [v.n, v.d || '', v.hasta || '', v.hora || ''].join(' | '); }).join('\n')) + '</textarea><span class="muted small">Los vales con fecha vencida dejan de mostrarse solos. Los últimos dos datos son opcionales.</span></div>' +
+    '<div class="field"><label for="pt-con">Condiciones (una por línea)</label><button type="button" class="btn small sec" data-a="plantillacond" style="align-self:flex-start">Usar plantilla de condiciones</button><textarea id="pt-con" style="min-height:140px">' + esc(cfg.portal.condiciones) + '</textarea></div>' +
     '<button class="btn">Guardar portal</button> <a class="btn sec" href="#/portal">Ver cómo se ve</a></form>' +     '<h2 class="mt" id="s-diseno">Diseño de la tarjeta</h2><div class="card stack"><div class="dgrid"><div class="stack">' +
     '<div><label>Estilos listos</label><div class="presets mt" style="margin-top:8px">' + PRESETS.map(function (q, i) { return '<button type="button" class="preset" data-a="preset" data-i="' + i + '"><i style="background:' + q.acento + '"></i>' + q.n + '</button>'; }).join('') + '</div></div>' +
     '<div class="row"><div class="field"><label for="d-acc">Color principal</label><input id="d-acc" type="color" value="' + esc(cfg.acento) + '"></div>' +
@@ -1049,6 +1092,9 @@ var actions = {
     showRes(cur.bloqueada ? 'Tarjeta bloqueada' : 'Tarjeta desbloqueada', false);
   },
   salir: function () { sessionStorage.removeItem('unlock'); cur = null; },
+  mkt: function () { var c = byId(portalId); if (!c) return; c.marketing = c.marketing === false; save(); vPortal(portalId); toast(c.marketing ? 'Promociones activadas' : 'Promociones desactivadas'); },
+  copiarref: function (b) { var l = b.dataset.l; if (navigator.clipboard) navigator.clipboard.writeText(l).then(function () { toast('Enlace copiado'); }, function () { toast(l); }); else toast(l); },
+  plantillacond: function () { var t = $('#pt-con'); if (t) t.value = PLANTILLA_COND; toast('Plantilla cargada: revísala y guarda'); },
   ptab: function (b) { ptabC = b.dataset.t; vPortal(portalId); window.scrollTo(0, 0); },
   tab: function (b) { vPanel(b.dataset.t); window.scrollTo(0, 0); },
   ocultarpasos: function () { S.config.pasosOculto = true; save(); vPanel(); },
@@ -1107,7 +1153,7 @@ app.addEventListener('change', function (e) {
       var r = JSON.parse(rd.result);
       if (!r || !r.config || !Array.isArray(r.clientes)) throw new Error('formato');
       if (!confirm('Esto reemplaza los datos actuales de este navegador. ¿Continuar?')) return;
-      S = { config: Object.assign({}, DEF.config, r.config), clientes: r.clientes }; S.config.plantillas = Object.assign({}, DEF.config.plantillas, S.config.plantillas); S.config.portal = Object.assign({}, DEF.config.portal, S.config.portal); S.config.pts = Object.assign({}, DEF.config.pts, S.config.pts); S.config.niveles = Object.assign({}, DEF.config.niveles, S.config.niveles);
+      S = { config: Object.assign({}, DEF.config, r.config), clientes: r.clientes }; S.config.plantillas = Object.assign({}, DEF.config.plantillas, S.config.plantillas); S.config.portal = Object.assign({}, DEF.config.portal, S.config.portal); S.config.pts = Object.assign({}, DEF.config.pts, S.config.pts); S.config.niveles = Object.assign({}, DEF.config.niveles, S.config.niveles); S.config.ref = Object.assign({}, DEF.config.ref, S.config.ref);
       save(); applyTheme(); vPanel(); toast('Respaldo restaurado');
     } catch (err) { toast('El archivo no es un respaldo válido'); }
   };
@@ -1135,7 +1181,8 @@ app.addEventListener('submit', function (e) {
     var ex = find(tel);
     if (ex) { toast('Ese teléfono ya tiene tarjeta'); location.hash = '#/tarjeta/' + ex.id; return; }
     var c = { id: newId(), nombre: nombre, telefono: tel, correo: $('#correo').value.trim(), cumple: cumple,
-      consentimiento: { fecha: now(), texto: S.config.aviso }, creado: now(), bloqueada: false, compras: 0, canjes: 0, historial: [] };
+      consentimiento: { fecha: now(), texto: S.config.aviso }, creado: now(), bloqueada: false, compras: 0, canjes: 0, historial: [], marketing: true };
+    var rf = sessionStorage.getItem('ref'); if (rf && byId(rf)) c.refPor = rf;
     S.clientes.push(c); save();
     location.hash = '#/tarjeta/' + c.id;
   } else if (k === 'recuperar') {
@@ -1179,9 +1226,15 @@ app.addEventListener('submit', function (e) {
     S.config.portal = {
       descripcion: $('#pt-desc').value.trim(), horario: $('#pt-hor').value.trim(), direccion: $('#pt-dir').value.trim(),
       whatsapp: $('#pt-wa').value.trim(), instagram: $('#pt-ig').value.trim(), facebook: $('#pt-fb').value.trim(), tiktok: $('#pt-tt').value.trim(), web: $('#pt-web').value.trim(), waze: $('#pt-waze').value.trim(), condiciones: $('#pt-con').value.trim(),
+      vales: lineas($('#pt-val').value).map(function (l) { var p = l.split('|').map(function (x) { return x.trim(); }); return { n: p[0], d: p[1] || '', hasta: /^\d{4}-\d{2}-\d{2}$/.test(p[2] || '') ? p[2] : '', hora: /^\d{1,2}:\d{2}$/.test(p[3] || '') ? ('0' + p[3]).slice(-5) : '' }; }).filter(function (v) { return v.n; }),
       premios: lineas($('#pt-pre').value).map(function (l) { var i = l.indexOf('|'); return i < 0 ? { n: l, d: '' } : { n: l.slice(0, i).trim(), d: l.slice(i + 1).trim() }; }).filter(function (q) { return q.n; })
     };
     marca('portal'); save(); toast('Portal guardado');
+  } else if (k === 'referidos') {
+    var rb = Math.max(0, Math.floor(Number($('#rf-b').value) || 0));
+    S.config.ref = Object.assign({}, S.config.ref, { activo: $('#rf-act').value === 'si' });
+    S.config.ref[esP() ? 'puntos' : 'sellos'] = rb;
+    save(); toast('Invitaciones guardadas');
   } else if (k === 'portalbuscar') {
     var pc = find($('#ptel').value);
     if (pc) location.hash = '#/portal/' + pc.id; else $('#ptErr').textContent = 'No se encontró en este dispositivo';
@@ -1201,7 +1254,7 @@ app.addEventListener('submit', function (e) {
     S.config = { negocio: $('#a-neg').value.trim(),
       meses: meses, pin: $('#a-pin').value.trim(), aviso: $('#a-av').value.trim() || DEF.config.aviso,
       plantillas: { inactivos: $('#t-ina').value.trim() || DEF.config.plantillas.inactivos, cumple: $('#t-cum').value.trim() || DEF.config.plantillas.cumple, cerca: $('#t-cer').value.trim() || DEF.config.plantillas.cerca } };
-    ['acento', 'fondo', 'fuente', 'sello', 'logo', 'logoTam', 'logoNombre', 'niveles', 'pasos', 'pasosOculto', 'portal', 'meta', 'premio', 'modo', 'minimo', 'pts'].forEach(function (k) { S.config[k] = keep[k]; });
+    ['acento', 'fondo', 'fuente', 'sello', 'logo', 'logoTam', 'logoNombre', 'niveles', 'pasos', 'pasosOculto', 'portal', 'meta', 'premio', 'modo', 'minimo', 'pts', 'ref'].forEach(function (k) { S.config[k] = keep[k]; });
     save(); applyTheme(); toast('Ajustes guardados'); vPanel();
   }
 });
