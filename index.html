@@ -140,6 +140,8 @@ var DEF = {
       { n: 'Inicial', desde: 0, b: '', mult: 1 }, { n: 'Bronce', desde: 5, b: '', mult: 1 },
       { n: 'Plata', desde: 15, b: '', mult: 1 }, { n: 'Oro', desde: 30, b: '', mult: 1 }] },
     pasos: {}, pasosOculto: false,
+    equipo: [],
+    control: { cooldown: 0, tope: 0, canjeAdmin: false, bonoAdmin: true, dinamico: false },
     ref: { activo: true, puntos: 50, sellos: 1, ig: false, igPuntos: 30, igSellos: 1, igDias: 30 },
     modo: 'sellos', minimo: 0,
     pts: { gasto: 1, puntos: 1, valor: 0.05, premios: [{ n: 'Q25 de descuento', pts: 500 }, { n: 'Un diseño de uñas gratis', pts: 1500 }] },
@@ -161,7 +163,7 @@ function clone(o) { return JSON.parse(JSON.stringify(o)); }
 function load() {
   try {
     var r = JSON.parse(localStorage.getItem(KEY));
-    if (r && r.config && Array.isArray(r.clientes)) { r.config = Object.assign({}, DEF.config, r.config); r.config.plantillas = Object.assign({}, DEF.config.plantillas, r.config.plantillas); r.config.portal = Object.assign({}, DEF.config.portal, r.config.portal); r.config.pts = Object.assign({}, DEF.config.pts, r.config.pts); r.config.niveles = Object.assign({}, DEF.config.niveles, r.config.niveles); r.config.ref = Object.assign({}, DEF.config.ref, r.config.ref); return r; }
+    if (r && r.config && Array.isArray(r.clientes)) { r.config = Object.assign({}, DEF.config, r.config); r.config.plantillas = Object.assign({}, DEF.config.plantillas, r.config.plantillas); r.config.portal = Object.assign({}, DEF.config.portal, r.config.portal); r.config.pts = Object.assign({}, DEF.config.pts, r.config.pts); r.config.niveles = Object.assign({}, DEF.config.niveles, r.config.niveles); r.config.ref = Object.assign({}, DEF.config.ref, r.config.ref); r.config.control = Object.assign({}, DEF.config.control, r.config.control); return r; }
   } catch (e) {}
   return clone(DEF);
 }
@@ -253,9 +255,53 @@ function nivelHtml(c) {
     '<div class="small muted">' + (n.siguiente ? 'Te faltan ' + unidadNivel(n.faltan) + ' para el nivel ' + esc(n.siguiente.n) : 'Nivel máximo alcanzado') + '</div></div>';
 }
 function vencida(c) { return (esP() ? pts(c) > 0 : c.compras > 0) && vence(c) < new Date(); }
+/* ---------- Equipo, control y código seguro ---------- */
+function equipo() { return S.config.equipo || []; }
+function usuario() { return { n: sessionStorage.getItem('user') || '', rol: sessionStorage.getItem('rol') || 'admin', suc: sessionStorage.getItem('suc') || '' }; }
+function esAdmin() { return !equipo().length || usuario().rol === 'admin'; }
+function quien() { return equipo().length ? usuario().n : (sessionStorage.getItem('cajero') || ''); }
+function sucActual() { return usuario().suc; }
+function pinAdmin(p) { p = String(p || ''); return !!p && (p === S.config.pin || equipo().some(function (u) { return u.rol === 'admin' && u.pin === p; })); }
+function pedirAdmin(motivo) {
+  if (esAdmin()) return true;
+  return pinAdmin(window.prompt('Requiere autorización. PIN de administrador para ' + motivo + ':'));
+}
+function loginPin(p) {
+  p = String(p || '').trim();
+  var u = equipo().filter(function (x) { return x.pin === p; })[0];
+  if (u) return u;
+  return p === S.config.pin ? { n: 'Administrador', rol: 'admin', suc: '' } : null;
+}
+function okCanje(motivo) {
+  var CT = S.config.control || {};
+  if ((CT.canjeAdmin || (CT.dinamico && !curDin)) && !pedirAdmin(motivo)) return false;
+  return true;
+}
+function h53(str) {
+  var h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (var i = 0; i < str.length; i++) { var ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return 4294967296 * (2097151 & h2) + (h1 >>> 0);
+}
+var DIN_SEG = 30, curDin = false, dynState = 0, dinTimer = null;
+function newSec() { var a = new Uint8Array(12); crypto.getRandomValues(a); return Array.prototype.map.call(a, function (x) { return x.toString(36); }).join(''); }
+function secDe(c) { if (!c.sec) { c.sec = newSec(); save(); } return c.sec; }
+function codigoDin(c, paso) { return ('000000' + h53(secDe(c) + ':' + paso).toString(36)).slice(-6); }
+function pasoDin() { return Math.floor(Date.now() / 1000 / DIN_SEG); }
+function textoDin(c) { return c.id + '.' + codigoDin(c, pasoDin()); }
 function find(q) {
   q = String(q || '').trim();
+  dynState = 0;
   if (!q) return null;
+  var dm = q.match(/^([A-Za-z0-9]{8})\.([a-z0-9]{6})$/);
+  if (dm) {
+    var cd = S.clientes.filter(function (x) { return x.id === dm[1].toUpperCase(); })[0];
+    if (!cd) return null;
+    var p0 = pasoDin();
+    if ([-1, 0, 1].some(function (d) { return codigoDin(cd, p0 + d) === dm[2]; })) { dynState = 1; return cd; }
+    dynState = 2; return null;
+  }
   var up = q.toUpperCase();
   var byId = S.clientes.filter(function (c) { return c.id === up; })[0];
   if (byId) return byId;
@@ -318,11 +364,15 @@ function bonoReferido(c, cajero) {
   var R = S.config.ref, r = c.refPor && c.compras === 1 ? byId(c.refPor) : null;
   if (!R || !R.activo || !r || r.id === c.id || c.refPagado) return;
   c.refPagado = true;
-  if (esP()) { var b = Math.max(0, Math.floor(Number(R.puntos) || 0)); if (!b) return; r.puntos = pts(r) + b; r.historial.push({ t: 'ajuste', f: now(), nota: 'Bono por referir a ' + c.nombre + ': +' + b + ' puntos', puntos: b, cajero: cajero }); }
-  else { var b2 = Math.max(0, Math.floor(Number(R.sellos) || 0)); if (!b2) return; r.compras += b2; r.historial.push({ t: 'ajuste', f: now(), nota: 'Bono por referir a ' + c.nombre + ': +' + b2 + (b2 === 1 ? ' sello' : ' sellos'), cajero: cajero }); }
+  if (esP()) { var b = Math.max(0, Math.floor(Number(R.puntos) || 0)); if (!b) return; r.puntos = pts(r) + b; r.historial.push({ t: 'ajuste', f: now(), nota: 'Bono por referir a ' + c.nombre + ': +' + b + ' puntos', puntos: b, cajero: cajero, suc: sucActual() }); }
+  else { var b2 = Math.max(0, Math.floor(Number(R.sellos) || 0)); if (!b2) return; r.compras += b2; r.historial.push({ t: 'ajuste', f: now(), nota: 'Bono por referir a ' + c.nombre + ': +' + b2 + (b2 === 1 ? ' sello' : ' sellos'), cajero: cajero, suc: sucActual() }); }
 }
 function comprar(c, factura, cajero, monto) {
   if (c.bloqueada) return { ok: false, msg: 'Tarjeta bloqueada' };
+  var CT = S.config.control || {}, ult0 = ultima(c);
+  if (CT.cooldown > 0 && ult0 && (Date.now() - new Date(ult0).getTime()) < CT.cooldown * 60000) {
+    return { ok: false, msg: 'Esta tarjeta ya sumó hace poco. Espera ' + Math.ceil(CT.cooldown - (Date.now() - new Date(ult0).getTime()) / 60000) + ' min' };
+  }
   factura = String(factura || '').trim();
   var mt = Number(String(monto == null ? '' : monto).replace(',', '.')), g = 0;
   if (esP()) {
@@ -332,6 +382,7 @@ function comprar(c, factura, cajero, monto) {
   } else if (S.config.minimo > 0 && !(mt >= S.config.minimo)) {
     return { ok: false, msg: 'La compra mínima para sumar un sello es ' + fq(S.config.minimo) };
   }
+  if (CT.tope > 0 && mt > CT.tope && !pedirAdmin('una compra mayor a ' + fq(CT.tope))) return { ok: false, msg: 'Compra mayor a ' + fq(CT.tope) + ': necesita al administrador' };
   if (factura) {
     var dup = S.clientes.some(function (x) {
       return x.historial.some(function (h) {
@@ -342,11 +393,11 @@ function comprar(c, factura, cajero, monto) {
   }
   if (vencida(c)) {
     if (esP()) c.puntos = 0; else c.compras = prem(c) * S.config.meta;
-    c.historial.push({ t: 'ajuste', f: now(), nota: esP() ? 'Puntos vencidos, se reinició el saldo' : 'Tarjeta vencida, se reinició el avance (los premios ya ganados se conservan)', cajero: cajero });
+    c.historial.push({ t: 'ajuste', f: now(), nota: esP() ? 'Puntos vencidos, se reinició el saldo' : 'Tarjeta vencida, se reinició el avance (los premios ya ganados se conservan)', cajero: cajero, suc: sucActual() });
   }
   var antes = prem(c);
   c.compras++;
-  var h = { t: 'compra', f: now(), factura: factura, cajero: cajero };
+  var h = { t: 'compra', f: now(), factura: factura, cajero: cajero, suc: sucActual() };
   if (mt > 0) h.monto = mt;
   if (esP()) { c.puntos = pts(c) + g; h.puntos = g; }
   c.historial.push(h);
@@ -360,7 +411,7 @@ function canjear(c, cajero) {
   if (prem(c) < 1) return { ok: false, msg: 'Aún no completa las compras' };
   c.compras -= S.config.meta;
   c.canjes++;
-  c.historial.push({ t: 'canje', f: now(), nota: S.config.premio, cajero: cajero });
+  c.historial.push({ t: 'canje', f: now(), nota: S.config.premio, cajero: cajero, suc: sucActual() });
   save();
   return { ok: true, msg: 'Premio canjeado' };
 }
@@ -370,7 +421,7 @@ function canjearPuntos(c, idx, cajero) {
   if (!r) return { ok: false, msg: 'Elige un premio' };
   if (pts(c) < r.pts) return { ok: false, msg: 'Faltan ' + (r.pts - pts(c)) + ' puntos para ese premio' };
   c.puntos = pts(c) - r.pts; c.canjes++;
-  c.historial.push({ t: 'canje', f: now(), nota: r.n, puntos: r.pts, cajero: cajero });
+  c.historial.push({ t: 'canje', f: now(), nota: r.n, puntos: r.pts, cajero: cajero, suc: sucActual() });
   save();
   return { ok: true, msg: 'Premio canjeado: ' + r.n };
 }
@@ -380,7 +431,7 @@ function descuentoPuntos(c, n, cajero) {
   if (!(n > 0)) return { ok: false, msg: 'Escribe cuántos puntos usar' };
   if (n > pts(c)) return { ok: false, msg: 'Solo tiene ' + pts(c) + ' puntos' };
   c.puntos = pts(c) - n; c.canjes++;
-  c.historial.push({ t: 'canje', f: now(), nota: 'Descuento de ' + fq(valorPts(n)), puntos: n, cajero: cajero });
+  c.historial.push({ t: 'canje', f: now(), nota: 'Descuento de ' + fq(valorPts(n)), puntos: n, cajero: cajero, suc: sucActual() });
   save();
   return { ok: true, msg: 'Descuento aplicado: ' + fq(valorPts(n)) };
 }
@@ -509,7 +560,7 @@ function setNav(v) {
   var staff = (v === 'caja' || v === 'panel') && sessionStorage.getItem('unlock') === '1', nav = $('#mainNav');
   if (staff) {
     nav.innerHTML = '<a href="#/caja" class="' + (v === 'caja' ? 'on' : '') + '"' + (v === 'caja' ? ' aria-current="page"' : '') + '>Caja</a>' +
-      '<a href="#/panel" class="' + (v === 'panel' ? 'on' : '') + '"' + (v === 'panel' ? ' aria-current="page"' : '') + '>Panel</a>' +
+      (esAdmin() ? '<a href="#/panel" class="' + (v === 'panel' ? 'on' : '') + '"' + (v === 'panel' ? ' aria-current="page"' : '') + '>Panel</a>' : '') +
       '<a href="#/registro" data-a="salir">Salir</a>';
   } else {
     nav.innerHTML = (v === 'caja' || v === 'panel') ? '<a href="#/registro">Inicio</a>' : '<a href="#/caja">Personal</a>';
@@ -517,6 +568,7 @@ function setNav(v) {
 }
 function route() {
   stopScan();
+  if (dinTimer) { clearInterval(dinTimer); dinTimer = null; }
   applyTheme();
   var h = location.hash.replace(/^#\/?/, '') || 'registro';
   var p = h.split('/');
@@ -525,7 +577,7 @@ function route() {
   if (p[0] === 'tarjeta') return vTarjeta(p[1]);
   if (p[0] === 'portal') return vPortal(p[1]);
   if (p[0] === 'caja') return gate(vCaja);
-  if (p[0] === 'panel') return gate(vPanel);
+  if (p[0] === 'panel') return gate(function () { if (esAdmin()) return vPanel(); app.innerHTML = '<h1>Solo administradores</h1><p class="lead">Tu usuario no puede abrir el Panel.</p><a class="btn" href="#/caja">Ir a Caja</a>'; });
   if (p[0] === 'registro' && p[1]) sessionStorage.setItem('ref', p[1].toUpperCase());
   return vRegistro();
 }
@@ -648,6 +700,7 @@ function valesActivos() {
 var ptabC = 'inicio', portalId = null;
 function vPortal(id) {
   var cfg = S.config, P = cfg.portal, m = cfg.meta, c = id ? byId(String(id).toUpperCase()) : null, h = '', X = {};
+  if (dinTimer) { clearInterval(dinTimer); dinTimer = null; }
   var pid = c ? c.id : '';
   if (pid !== portalId) { portalId = pid; ptabC = 'inicio'; }
   h += '<h1>' + (c ? 'Hola, ' + esc(String(c.nombre).split(' ')[0]) : 'Portal de recompensas') + '</h1><p class="lead">' + esc(cfg.negocio) + '</p><div class="stack">';
@@ -735,6 +788,7 @@ function vPortal(id) {
       '<button type="button" class="btn small sec" data-a="copiarref" data-l="' + esc(lnk) + '">Copiar enlace</button></div>') : '';
     var ig = S.config.portal.instagram ? String(S.config.portal.instagram).replace(/^.*instagram\.com\//i, '').replace(/^@/, '').replace(/\/.*$/, '') : '';
     X.igb = S.config.ref.ig ? sec('Gana por etiquetarnos', '<p style="font-size:14px;line-height:1.5">Etiqueta a <b>' + (ig ? '@' + esc(ig) : esc(S.config.negocio)) + '</b> en una historia o publicación y muéstralo en caja. Ganas <b>' + (esP() ? S.config.ref.igPuntos + ' puntos' : S.config.ref.igSellos + (Number(S.config.ref.igSellos) === 1 ? ' sello' : ' sellos')) + '</b>, una vez cada ' + S.config.ref.igDias + ' días.</p>') : '';
+    X.din = (S.config.control || {}).dinamico ? '<div class="card stack" style="align-items:center;text-align:center"><div class="eyebrow">Mi código seguro</div><div id="dinqr" style="width:180px;max-width:100%"></div><div class="muted small" id="dinsec"></div><p class="muted small" style="line-height:1.5">Muestra este código en caja para canjear. Cambia cada ' + DIN_SEG + ' segundos, así una captura no sirve.</p></div>' : '';
     X.mkt = sec('Preferencias', '<div class="list"><div><span><b>Promociones por WhatsApp</b><span class="muted small" style="display:block">' + (c.marketing === false ? 'No recibes promociones' : 'Recibes promociones y saludos de cumpleaños') + '</span></span><button type="button" class="btn small sec" data-a="mkt">' + (c.marketing === false ? 'Activar' : 'Desactivar') + '</button></div></div>');
     X.cuenta = X.mkt + sec('Mis datos', '<div class="list">' + dat.map(function (r) { return '<div><span class="muted small">' + r[0] + '</span><b style="font-size:14px">' + esc(r[1]) + '</b></div>'; }).join('') + '</div>' +
       '<p class="muted small" style="line-height:1.5">Para corregir un dato o eliminar tu cuenta, avisa en tienda' + (digits(P.whatsapp).length >= 8 ? ' o escribe por WhatsApp' : '') + '.</p>');
@@ -743,7 +797,7 @@ function vPortal(id) {
     h = h0 + X.resumen + X.vales + X.premios + X.niveles + X.como + X.cond + X.sobre + '</div><p class="mt"><a href="#/registro">Crear mi tarjeta</a></p>';
   } else {
     var T = ptabC === 'beneficios' || ptabC === 'cuenta' ? ptabC : 'inicio';
-    var body = T === 'inicio' ? X.resumen + X.ref + (X.igb || '') + X.niveles
+    var body = T === 'inicio' ? X.resumen + (X.din || '') + X.ref + (X.igb || '') + X.niveles
       : T === 'beneficios' ? X.vales + X.premios + X.como
       : X.mov + X.cuenta + X.sobre + X.cond;
     var tabs = [['inicio', 'Inicio'], ['beneficios', 'Mis beneficios'], ['cuenta', 'Mi cuenta']].map(function (t) {
@@ -752,19 +806,28 @@ function vPortal(id) {
     h = h0 + body + '</div><nav class="bnav" aria-label="Mi portal">' + tabs + '</nav><div style="height:76px"></div>';
   }
   app.innerHTML = h;
+  if (c && X.din && ptabC === 'inicio') {
+    var pintaDin = function () {
+      var q = $('#dinqr'), t = $('#dinsec'); if (!q) return;
+      var p = pasoDin();
+      if (q.dataset.p !== String(p)) { q.innerHTML = qrSvg(textoDin(c)); q.dataset.p = String(p); }
+      t.textContent = 'Se actualiza en ' + (DIN_SEG - Math.floor(Date.now() / 1000) % DIN_SEG) + ' s';
+    };
+    pintaDin(); dinTimer = setInterval(pintaDin, 1000);
+  }
 }
 
 /* ---------- Vista: caja ---------- */
 function vCaja() {
   app.innerHTML =
     '<h1>Caja</h1><p class="lead">Escanear el QR del cliente, o escribir su código o teléfono.</p>' +
-    '<div class="card stack"><div class="field"><label for="cajero">Cajero</label><input id="cajero" autocomplete="off" value="' + esc(sessionStorage.getItem('cajero') || '') + '"></div>' +
+        '<div class="card stack"><div class="field"><label for="cajero">Cajero' + (equipo().length && usuario().suc ? ' · ' + esc(usuario().suc) : '') + '</label><input id="cajero" autocomplete="off"' + (equipo().length ? ' readonly' : '') + ' value="' + esc(quien()) + '"></div>' +
     '<form data-f="buscar" class="row"><input id="q" placeholder="Código de 8 caracteres o teléfono" autocomplete="off" aria-label="Código o teléfono" style="flex:3 1 220px">' +
     '<button class="btn" style="flex:1 1 120px">Buscar</button></form>' +
     '<button class="btn sec" type="button" data-a="scan">Escanear QR con la cámara</button><div id="reader"></div></div>' +
     '<div id="res" class="mt"></div>';
   var pre = sessionStorage.getItem('preq');
-  if (pre) { sessionStorage.removeItem('preq'); cur = byId(pre); }
+  if (pre) { sessionStorage.removeItem('preq'); cur = byId(pre); curDin = false; }
   showRes();
 }
 function histTxt(h) {
@@ -796,6 +859,7 @@ function showRes(msg, bad) {
     (P ? '<div class="small muted">Equivalen a ' + fq(valorPts(pts(c))) + (nx ? ' · faltan ' + (nx.pts - pts(c)) + ' para ' + esc(nx.n) : '') + '</div>' : '<div class="bar">' + bar + '</div>') +
     (!P && listo ? '<div class="pill ok" style="align-self:flex-start">' + premTxt(c) + ': ' + esc(S.config.premio) + '</div>' : '') +
     (P && disp.length ? '<div class="pill ok" style="align-self:flex-start;white-space:normal">Alcanza para: ' + disp.map(function (x) { return esc(x.n); }).join(', ') + '</div>' : '') +
+    (curDin ? '<div class="pill ok" style="align-self:flex-start">Código seguro verificado</div>' : (S.config.control || {}).dinamico ? '<div class="pill acc" style="align-self:flex-start;white-space:normal">Sin código seguro: los canjes piden al administrador</div>' : '') +
     (c.bloqueada ? '<div class="pill err" style="align-self:flex-start">Tarjeta bloqueada</div>' : '') +
     (vencida(c) ? '<div class="pill err" style="align-self:flex-start">Vencida: al sumar se reinicia ' + (P ? 'el saldo de puntos' : 'el avance') + '</div>' : '') +
     campoMonto +
@@ -813,8 +877,8 @@ function startScan() {
   scanner = new window.Html5Qrcode('reader');
   scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: 220 }, function (txt) {
     stopScan();
-    cur = find(txt);
-    showRes(cur ? '' : 'Código no encontrado', !cur);
+    cur = find(txt); curDin = dynState === 1;
+    showRes(cur ? '' : (dynState === 2 ? 'Código vencido: pídele al cliente que lo actualice' : 'Código no encontrado'), !cur);
   }, function () {}).catch(function () { toast('No se pudo abrir la cámara'); scanner = null; });
 }
 function stopScan() {
@@ -825,6 +889,26 @@ function stopScan() {
 }
 
 /* ---------- Vista: panel ---------- */
+function reporteEquipo() {
+  var desde = Date.now() - 30 * 864e5, m = {};
+  S.clientes.forEach(function (c) {
+    c.historial.forEach(function (h) {
+      if (new Date(h.f).getTime() < desde || (h.t !== 'compra' && h.t !== 'canje' && !(h.t === 'ajuste' && (h.ig || /Bono/.test(h.nota || ''))))) return;
+      var k = (h.cajero || '(sin nombre)') + '|' + (h.suc || ''), r = m[k] = m[k] || { n: h.cajero || '(sin nombre)', suc: h.suc || '', compras: 0, monto: 0, canjes: 0, bonos: 0, dias: {} };
+      var dia = String(h.f).slice(0, 10); r.dias[dia] = r.dias[dia] || { c: 0, x: 0 };
+      if (h.t === 'compra') { r.compras++; r.monto += h.monto || 0; r.dias[dia].c++; }
+      else if (h.t === 'canje') { r.canjes++; r.dias[dia].x++; } else r.bonos++;
+    });
+  });
+  var f = Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return b.compras - a.compras; });
+  if (!f.length) return '';
+  return '<h2 class="mt">Actividad del equipo (30 días)</h2><div class="card"><div class="list">' + f.map(function (r) {
+    var maxC = 0, maxX = 0; Object.keys(r.dias).forEach(function (d) { maxC = Math.max(maxC, r.dias[d].c); maxX = Math.max(maxX, r.dias[d].x); });
+    var alerta = maxC >= 20 || maxX >= 3;
+    return '<div><span><b>' + esc(r.n) + '</b>' + (r.suc ? ' · ' + esc(r.suc) : '') + '<span class="muted small" style="display:block">' + r.compras + ' compras' + (r.monto ? ' · ' + fq(r.monto) : '') + ' · ' + r.canjes + ' canjes · ' + r.bonos + ' bonos</span></span>' +
+      (alerta ? '<span class="pill err" title="Máximo en un día: ' + maxC + ' compras, ' + maxX + ' canjes">Revisar</span>' : '') + '</div>';
+  }).join('') + '</div><p class="muted small" style="line-height:1.5">"Revisar" aparece si un usuario registra 20 compras o más, o 3 canjes o más, en un solo día.</p></div>';
+}
 function msg(tpl, c) {
   var P = esP(), nx = P ? proximo(c) : null;
   var v = { nombre: c.nombre.split(' ')[0], negocio: S.config.negocio, nivel: (nivelDe(c).actual || { n: '' }).n, avance: avanceTxt(c), unidad: P ? 'puntos' : 'compras',
@@ -888,7 +972,7 @@ function vPanel(tabActual) {
     '<div class="row"><button class="btn' + (esP() ? ' sec' : '') + '" data-a="modo" data-m="sellos">Sellos por visita</button><button class="btn' + (esP() ? '' : ' sec') + '" data-a="modo" data-m="puntos">Puntos por monto</button></div>' +
     '<div class="muted small" style="line-height:1.5">' + (esP() ? 'Ahora: puntos. Cada compra suma puntos según cuánto gastó el cliente, y los cambia por premios o descuentos.' : 'Ahora: sellos. Cada compra suma un sello, y al llenar la tarjeta gana un premio.') + ' Puedes cambiar cuando quieras: nadie pierde lo que ya acumuló.</div></div>';
   var pasosCard = pasosHtml();
-  var pInicio = pasosCard +     '<div class="kpis">' +
+  var pInicio = pasosCard + reporteEquipo() +     '<div class="kpis">' +
     '<div class="card kpi"><strong>' + S.clientes.length + '</strong><span>Clientes con tarjeta</span></div>' +
     '<div class="card kpi"><strong>' + comprasMes + '</strong><span>Compras este mes</span></div>' +
     '<div class="card kpi"><strong>' + canjes + '</strong><span>Premios canjeados</span></div>' +
@@ -960,11 +1044,22 @@ function vPanel(tabActual) {
     '<div class="field"><label for="d-logo">Logo</label><input id="d-logo" type="file" accept="image/*" style="height:auto;padding:10px 14px"><span class="muted small">PNG con fondo transparente se ve mejor. Se reduce y se guarda en este navegador.</span></div>' +
     '<div class="row"><button type="button" class="btn sec" data-a="quitarlogo">Quitar logo</button><button type="button" class="btn sec" data-a="resetdiseno">Restablecer diseño</button></div></div>' +
     '<div><div class="eyebrow" style="margin-bottom:8px">Vista previa</div><div id="dprev"></div></div></div></div>';
+  var CT = cfg.control || {};
+  var pEquipo = '<h2 class="mt" id="s-equipo">Equipo y control</h2><form data-f="equipo" class="card stack" novalidate>' +
+    '<p class="muted small" style="line-height:1.5">Cada persona entra con su propio PIN y todo lo que haga queda a su nombre y sucursal. Si no agregas a nadie, todos usan el PIN de Ajustes como administrador.</p>' +
+    '<div class="field"><label for="eq-l">Personas (una por línea: Nombre | PIN | admin o cajero | Sucursal)</label><textarea id="eq-l" style="min-height:110px" placeholder="Ana | 4821 | cajero | Palín\nLuis | 7350 | admin | Escuintla">' + esc(equipo().map(function (u) { return [u.n, u.pin, u.rol, u.suc || ''].join(' | '); }).join('\n')) + '</textarea></div>' +
+    '<div class="row"><div class="field"><label for="ct-cd">Minutos mínimos entre compras de una tarjeta</label><input id="ct-cd" type="number" min="0" step="1" inputmode="numeric" value="' + (CT.cooldown || 0) + '"></div>' +
+    '<div class="field"><label for="ct-top">Compra que pide al administrador (Q, 0 = sin tope)</label><input id="ct-top" type="number" min="0" step="any" inputmode="decimal" value="' + (CT.tope || 0) + '"></div></div>' +
+    '<div class="row"><div class="field"><label for="ct-cj">Canjes</label><select id="ct-cj"><option value="no"' + (!CT.canjeAdmin ? ' selected' : '') + '>Los puede hacer cualquier cajero</option><option value="si"' + (CT.canjeAdmin ? ' selected' : '') + '>Solo con PIN de administrador</option></select></div>' +
+    '<div class="field"><label for="ct-bn">Bonos de Instagram</label><select id="ct-bn"><option value="si"' + (CT.bonoAdmin ? ' selected' : '') + '>Solo con PIN de administrador</option><option value="no"' + (!CT.bonoAdmin ? ' selected' : '') + '>Los puede dar cualquier cajero</option></select></div></div>' +
+    '<div class="field"><label for="ct-dn">Código seguro (QR que cambia cada ' + DIN_SEG + ' s)</label><select id="ct-dn"><option value="no"' + (!CT.dinamico ? ' selected' : '') + '>Desactivado</option><option value="si"' + (CT.dinamico ? ' selected' : '') + '>Activado: los canjes lo exigen o piden al administrador</option></select></div>' +
+    '<div class="err-t" id="eqErr" role="alert"></div><button class="btn">Guardar equipo y control</button>' +
+    '<p class="muted small" style="line-height:1.5">En esta versión de prueba todo se valida en el navegador. Al pasar al servidor, estas mismas reglas se validan allá y valen para todas las tiendas a la vez.</p></form>';
   var pAjustes =     '<h2 class="mt" id="s-ajustes">Ajustes</h2><form data-f="ajustes" class="card stack" novalidate>' +
     '<div class="row"><div class="field"><label for="a-neg">Nombre del negocio</label><input id="a-neg" value="' + esc(cfg.negocio) + '"></div>' +
     '</div>' +
     '<div class="row"><div class="field"><label for="a-mes">Vigencia (meses desde la última compra)</label><input id="a-mes" type="number" min="1" max="36" value="' + cfg.meses + '"></div>' +
-    '<div class="field"><label for="a-pin">PIN del personal</label><input id="a-pin" value="' + esc(cfg.pin) + '" inputmode="numeric"></div></div>' +
+    '<div class="field"><label for="a-pin">PIN del administrador</label><input id="a-pin" value="' + esc(cfg.pin) + '" inputmode="numeric"></div></div>' +
     '<div class="field"><label for="a-av">Texto de consentimiento</label><input id="a-av" value="' + esc(cfg.aviso) + '"></div>' +
     '<details><summary>Textos de los mensajes de WhatsApp</summary><div class="stack mt"><p class="muted small">Variables disponibles: {nombre}, {negocio}, {nivel}, {avance}, {faltan}, {unidad}, {premio}, {puntos}, {valor}, {compras}, {meta}.</p>' +
     '<div class="field"><label for="t-ina">Cliente sin comprar hace 30 días</label><textarea id="t-ina">' + esc(cfg.plantillas.inactivos) + '</textarea></div>' +
@@ -977,7 +1072,7 @@ function vPanel(tabActual) {
     '<details><summary>Datos de ejemplo para una demostración</summary><div class="row mt"><button type="button" class="btn sec" data-a="demo">Cargar clientes de ejemplo</button><button type="button" class="btn sec" data-a="borrar">Borrar todos los clientes</button></div></details></form>' + '<details class="mt"><summary>Respaldo y datos</summary><div class="card stack mt"><div class="row">' +
     '<button class="btn sec" data-a="csv">Exportar clientes (Excel/CSV)</button><button class="btn sec" data-a="json">Descargar respaldo</button>' +
     '<label class="btn sec" style="cursor:pointer">Restaurar respaldo<input id="imp" type="file" accept="application/json" hidden></label></div></div></details>';
-  var cuerpo = { inicio: pInicio, clientes: pClientes, programa: pPrograma, tienda: pTienda, ajustes: pAjustes }[tab];
+  var cuerpo = { inicio: pInicio, clientes: pClientes, programa: pPrograma, tienda: pTienda, ajustes: pAjustes.replace('<details class="mt"><summary>Respaldo y datos</summary>', pEquipo + '<details class="mt"><summary>Respaldo y datos</summary>') }[tab];
   var titulo = { inicio: 'Resumen', clientes: 'Clientes', programa: 'Programa', tienda: 'Mi tienda', ajustes: 'Ajustes' }[tab];
   app.innerHTML = '<h1>' + titulo + '</h1>' + (tab === 'inicio' ? '<p class="lead">Versión de prueba: los datos se guardan solo en este navegador.</p>' : '<p class="lead"></p>') + bar + cuerpo;
   dPreview(); retornoHint();
@@ -1074,42 +1169,47 @@ var actions = {
   scan: function () { startScan(); },
   compra: function () {
     if (!cur) return;
-    var r = comprar(cur, ($('#factura') || {}).value, sessionStorage.getItem('cajero') || '', ($('#monto') || {}).value);
+    var r = comprar(cur, ($('#factura') || {}).value, quien(), ($('#monto') || {}).value);
     showRes(r.msg, !r.ok);
   },
   canjepts: function () {
     if (!cur) return;
-    var r = canjearPuntos(cur, Number(($('#rsel') || {}).value), sessionStorage.getItem('cajero') || '');
+    if (!okCanje('canjear un premio')) { showRes('Necesita autorización del administrador', true); return; }
+    var r = canjearPuntos(cur, Number(($('#rsel') || {}).value), quien());
     showRes(r.msg, !r.ok);
   },
   descpts: function () {
     if (!cur) return;
-    var r = descuentoPuntos(cur, ($('#dpts') || {}).value, sessionStorage.getItem('cajero') || '');
+    if (!okCanje('aplicar un descuento')) { showRes('Necesita autorización del administrador', true); return; }
+    var r = descuentoPuntos(cur, ($('#dpts') || {}).value, quien());
     showRes(r.msg, !r.ok);
   },
   canje: function () {
     if (!cur) return;
-    var r = canjear(cur, sessionStorage.getItem('cajero') || '');
+    if (!okCanje('canjear un premio')) { showRes('Necesita autorización del administrador', true); return; }
+    var r = canjear(cur, quien());
     showRes(r.msg, !r.ok);
   },
   bonoig: function () {
     if (!cur || cur.bloqueada) return;
+    if ((S.config.control || {}).bonoAdmin && !pedirAdmin('dar el bono de Instagram')) { showRes('Necesita autorización del administrador', true); return; }
     var R = S.config.ref, dias = Math.max(1, Number(R.igDias) || 30), ult = null;
     cur.historial.forEach(function (h) { if (h.ig) ult = h.f; });
     if (ult && (Date.now() - new Date(ult).getTime()) < dias * 864e5) { showRes('Ya recibió el bono de Instagram hace menos de ' + dias + ' días', true); return; }
-    var cajero = sessionStorage.getItem('cajero') || '';
-    if (esP()) { var b = Math.max(0, Math.floor(Number(R.igPuntos) || 0)); if (!b) return; cur.puntos = pts(cur) + b; cur.historial.push({ t: 'ajuste', f: now(), nota: 'Bono por mención en Instagram: +' + b + ' puntos', puntos: b, ig: true, cajero: cajero }); }
-    else { var b2 = Math.max(0, Math.floor(Number(R.igSellos) || 0)); if (!b2) return; cur.compras += b2; cur.historial.push({ t: 'ajuste', f: now(), nota: 'Bono por mención en Instagram: +' + b2 + (b2 === 1 ? ' sello' : ' sellos'), ig: true, cajero: cajero }); }
+    var cajero = quien();
+    if (esP()) { var b = Math.max(0, Math.floor(Number(R.igPuntos) || 0)); if (!b) return; cur.puntos = pts(cur) + b; cur.historial.push({ t: 'ajuste', f: now(), nota: 'Bono por mención en Instagram: +' + b + ' puntos', puntos: b, ig: true, cajero: cajero, suc: sucActual() }); }
+    else { var b2 = Math.max(0, Math.floor(Number(R.igSellos) || 0)); if (!b2) return; cur.compras += b2; cur.historial.push({ t: 'ajuste', f: now(), nota: 'Bono por mención en Instagram: +' + b2 + (b2 === 1 ? ' sello' : ' sellos'), ig: true, cajero: cajero, suc: sucActual() }); }
     save(); showRes('Bono de Instagram sumado', false);
   },
   bloq: function () {
     if (!cur) return;
+    if (cur.bloqueada && !pedirAdmin('desbloquear la tarjeta')) { showRes('Necesita autorización del administrador', true); return; }
     cur.bloqueada = !cur.bloqueada;
-    cur.historial.push({ t: 'ajuste', f: now(), nota: cur.bloqueada ? 'Tarjeta bloqueada' : 'Tarjeta desbloqueada', cajero: sessionStorage.getItem('cajero') || '' });
+    cur.historial.push({ t: 'ajuste', f: now(), nota: cur.bloqueada ? 'Tarjeta bloqueada' : 'Tarjeta desbloqueada', cajero: quien(), suc: sucActual() });
     save();
     showRes(cur.bloqueada ? 'Tarjeta bloqueada' : 'Tarjeta desbloqueada', false);
   },
-  salir: function () { sessionStorage.removeItem('unlock'); cur = null; },
+  salir: function () { ['unlock', 'user', 'rol', 'suc'].forEach(function (k) { sessionStorage.removeItem(k); }); cur = null; curDin = false; },
   mkt: function () { var c = byId(portalId); if (!c) return; c.marketing = c.marketing === false; save(); vPortal(portalId); toast(c.marketing ? 'Promociones activadas' : 'Promociones desactivadas'); },
   copiarref: function (b) { var l = b.dataset.l; if (navigator.clipboard) navigator.clipboard.writeText(l).then(function () { toast('Enlace copiado'); }, function () { toast(l); }); else toast(l); },
   plantillacond: function () { var t = $('#pt-con'); if (t) t.value = PLANTILLA_COND; toast('Plantilla cargada: revísala y guarda'); },
@@ -1171,7 +1271,7 @@ app.addEventListener('change', function (e) {
       var r = JSON.parse(rd.result);
       if (!r || !r.config || !Array.isArray(r.clientes)) throw new Error('formato');
       if (!confirm('Esto reemplaza los datos actuales de este navegador. ¿Continuar?')) return;
-      S = { config: Object.assign({}, DEF.config, r.config), clientes: r.clientes }; S.config.plantillas = Object.assign({}, DEF.config.plantillas, S.config.plantillas); S.config.portal = Object.assign({}, DEF.config.portal, S.config.portal); S.config.pts = Object.assign({}, DEF.config.pts, S.config.pts); S.config.niveles = Object.assign({}, DEF.config.niveles, S.config.niveles); S.config.ref = Object.assign({}, DEF.config.ref, S.config.ref);
+      S = { config: Object.assign({}, DEF.config, r.config), clientes: r.clientes }; S.config.plantillas = Object.assign({}, DEF.config.plantillas, S.config.plantillas); S.config.portal = Object.assign({}, DEF.config.portal, S.config.portal); S.config.pts = Object.assign({}, DEF.config.pts, S.config.pts); S.config.niveles = Object.assign({}, DEF.config.niveles, S.config.niveles); S.config.ref = Object.assign({}, DEF.config.ref, S.config.ref); S.config.control = Object.assign({}, DEF.config.control, S.config.control);
       save(); applyTheme(); vPanel(); toast('Respaldo restaurado');
     } catch (err) { toast('El archivo no es un respaldo válido'); }
   };
@@ -1183,7 +1283,8 @@ app.addEventListener('submit', function (e) {
   e.preventDefault();
   var k = f.dataset.f;
   if (k === 'pin') {
-    if ($('#pin').value === S.config.pin) { sessionStorage.setItem('unlock', '1'); setNav(location.hash.indexOf('panel') >= 0 ? 'panel' : 'caja'); (gate.next || vCaja)(); }
+    var lu = loginPin($('#pin').value);
+    if (lu) { sessionStorage.setItem('unlock', '1'); sessionStorage.setItem('user', lu.n); sessionStorage.setItem('rol', lu.rol); sessionStorage.setItem('suc', lu.suc || ''); if (equipo().length) sessionStorage.setItem('cajero', lu.n); setNav(location.hash.indexOf('panel') >= 0 ? 'panel' : 'caja'); (gate.next || vCaja)(); }
     else $('#pinErr').textContent = 'PIN incorrecto';
   } else if (k === 'registro') {
     var nombre = $('#nombre').value.trim(), tel = $('#telefono').value.trim(), cu = $('#cumple').value.trim(), err = $('#regErr');
@@ -1208,8 +1309,8 @@ app.addEventListener('submit', function (e) {
     if (r) location.hash = '#/tarjeta/' + r.id; else $('#recErr').textContent = 'No se encontró en este dispositivo';
   } else if (k === 'buscar') {
     stopScan();
-    cur = find($('#q').value);
-    showRes(cur ? '' : 'No se encontró ese cliente', !cur);
+    cur = find($('#q').value); curDin = dynState === 1;
+    showRes(cur ? '' : (dynState === 2 ? 'Código vencido: pídele al cliente que lo actualice' : 'No se encontró ese cliente'), !cur);
   } else if (k === 'programa') {
     var pe = $('#pgErr'), modo = S.config.modo, nuevo = { modo: modo };
     if (modo === 'sellos') {
@@ -1248,6 +1349,19 @@ app.addEventListener('submit', function (e) {
       premios: lineas($('#pt-pre').value).map(function (l) { var i = l.indexOf('|'); return i < 0 ? { n: l, d: '' } : { n: l.slice(0, i).trim(), d: l.slice(i + 1).trim() }; }).filter(function (q) { return q.n; })
     };
     marca('portal'); save(); toast('Portal guardado');
+  } else if (k === 'equipo') {
+    var ee = $('#eqErr'), lu2 = lineas($('#eq-l').value).map(function (l) { var p = l.split('|').map(function (x) { return x.trim(); }); return { n: p[0], pin: p[1] || '', rol: /^admin/i.test(p[2] || '') ? 'admin' : 'cajero', suc: p[3] || '' }; }), pins = {};
+    for (var qi = 0; qi < lu2.length; qi++) {
+      var u2 = lu2[qi];
+      if (!u2.n) { ee.textContent = 'Falta un nombre en la línea ' + (qi + 1); return; }
+      if (u2.pin.length < 4) { ee.textContent = u2.n + ': el PIN debe tener al menos 4 caracteres'; return; }
+      if (pins[u2.pin] || u2.pin === S.config.pin) { ee.textContent = u2.n + ': ese PIN ya lo usa otra persona'; return; }
+      pins[u2.pin] = 1;
+    }
+    ee.textContent = '';
+    S.config.equipo = lu2;
+    S.config.control = { cooldown: Math.max(0, Math.floor(Number($('#ct-cd').value) || 0)), tope: Math.max(0, Number($('#ct-top').value) || 0), canjeAdmin: $('#ct-cj').value === 'si', bonoAdmin: $('#ct-bn').value === 'si', dinamico: $('#ct-dn').value === 'si' };
+    save(); toast('Equipo y control guardados'); vPanel();
   } else if (k === 'referidos') {
     var rb = Math.max(0, Math.floor(Number($('#rf-b').value) || 0));
     S.config.ref = Object.assign({}, S.config.ref, { activo: $('#rf-act').value === 'si' });
@@ -1275,7 +1389,7 @@ app.addEventListener('submit', function (e) {
     S.config = { negocio: $('#a-neg').value.trim(),
       meses: meses, pin: $('#a-pin').value.trim(), aviso: $('#a-av').value.trim() || DEF.config.aviso,
       plantillas: { inactivos: $('#t-ina').value.trim() || DEF.config.plantillas.inactivos, cumple: $('#t-cum').value.trim() || DEF.config.plantillas.cumple, cerca: $('#t-cer').value.trim() || DEF.config.plantillas.cerca } };
-    ['acento', 'fondo', 'fuente', 'sello', 'logo', 'logoTam', 'logoNombre', 'niveles', 'pasos', 'pasosOculto', 'portal', 'meta', 'premio', 'modo', 'minimo', 'pts', 'ref'].forEach(function (k) { S.config[k] = keep[k]; });
+    ['acento', 'fondo', 'fuente', 'sello', 'logo', 'logoTam', 'logoNombre', 'niveles', 'pasos', 'pasosOculto', 'portal', 'meta', 'premio', 'modo', 'minimo', 'pts', 'ref', 'equipo', 'control'].forEach(function (k) { S.config[k] = keep[k]; });
     save(); applyTheme(); toast('Ajustes guardados'); vPanel();
   }
 });
