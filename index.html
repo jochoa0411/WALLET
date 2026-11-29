@@ -123,6 +123,11 @@ var DEF = {
   config: {
     negocio: 'Nail Studio', acento: '#A8475F', fondo: '#FBF1EE', fuente: 'serif', sello: 'corazon', logo: '', meta: 5, premio: 'Un diseño de uñas gratis', meses: 12, pin: '1234',
     aviso: 'Acepto el aviso de privacidad y que se use mi información para mi programa de recompensas y promociones.',
+    portal: {
+      descripcion: '', horario: '', direccion: '', whatsapp: '', instagram: '',
+      condiciones: 'Se suma un sello por cada compra con factura.\nLa tarjeta vence 12 meses después de la última compra. Los premios ya ganados se conservan.\nEl premio no se cambia por efectivo ni se combina con otras promociones.\nMostrar el código QR en caja antes de pagar.\nSi se pierde la tarjeta, avisar en tienda para bloquearla.',
+      premios: []
+    },
     plantillas: {
       inactivos: 'Hola {nombre}, en {negocio} te extrañamos. Pasa esta semana y suma tu siguiente sello: te faltan {faltan} para {premio}.',
       cumple: 'Hola {nombre}, feliz cumpleaños de parte de {negocio}. Pasa a vernos este mes y te tenemos un detalle.',
@@ -136,7 +141,7 @@ function clone(o) { return JSON.parse(JSON.stringify(o)); }
 function load() {
   try {
     var r = JSON.parse(localStorage.getItem(KEY));
-    if (r && r.config && Array.isArray(r.clientes)) { r.config = Object.assign({}, DEF.config, r.config); r.config.plantillas = Object.assign({}, DEF.config.plantillas, r.config.plantillas); return r; }
+    if (r && r.config && Array.isArray(r.clientes)) { r.config = Object.assign({}, DEF.config, r.config); r.config.plantillas = Object.assign({}, DEF.config.plantillas, r.config.plantillas); r.config.portal = Object.assign({}, DEF.config.portal, r.config.portal); return r; }
   } catch (e) {}
   return clone(DEF);
 }
@@ -364,7 +369,7 @@ function guardarTarjeta(c) {
 var cur = null;      // cliente abierto en caja
 var scanner = null;
 function setNav(v) {
-  var key = v === 'tarjeta' ? 'registro' : v;
+  var key = v === 'tarjeta' || v === 'portal' ? 'registro' : v;
   document.querySelectorAll('nav a').forEach(function (a) {
     a.classList.toggle('on', a.dataset.nav === key);
     if (a.dataset.nav === key) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -378,6 +383,7 @@ function route() {
   setNav(p[0]);
   window.scrollTo(0, 0);
   if (p[0] === 'tarjeta') return vTarjeta(p[1]);
+  if (p[0] === 'portal') return vPortal(p[1]);
   if (p[0] === 'caja') return gate(vCaja);
   if (p[0] === 'panel') return gate(vPanel);
   return vRegistro();
@@ -438,8 +444,57 @@ function vTarjeta(id) {
   app.innerHTML = passHtml(c) +
     '<div class="stack mt" style="max-width:360px;margin-left:auto;margin-right:auto">' +
     '<p class="muted small" style="line-height:1.5">Mostrar este QR en caja para sumar cada compra. El botón guarda la tarjeta como imagen: en iPhone elige Guardar imagen y queda en Fotos. La imagen muestra el avance del momento en que se guardó.</p>' +
+    '<a class="btn sec" href="#/portal/' + esc(c.id) + '">Portal de recompensas: premios y condiciones</a>' +
     '<button class="btn" data-a="png" data-id="' + esc(c.id) + '">Guardar tarjeta en mi celular</button>' +
     '<button class="btn sec" data-a="copiar" data-id="' + esc(c.id) + '">Copiar enlace de mi tarjeta</button></div>';
+}
+
+/* ---------- Vista: portal del cliente ---------- */
+function lineas(t) { return String(t || '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean); }
+function ul(arr) { return '<ul style="padding-left:18px;display:flex;flex-direction:column;gap:6px;line-height:1.5;font-size:14px">' + arr.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'; }
+function sec(t, body) { return '<div class="card stack"><h2 style="margin:0">' + t + '</h2>' + body + '</div>'; }
+function vPortal(id) {
+  var cfg = S.config, P = cfg.portal, m = cfg.meta, c = id ? byId(String(id).toUpperCase()) : null, h = '';
+  h += '<h1>Portal de recompensas</h1><p class="lead">' + esc(cfg.negocio) + '</p><div class="stack">';
+  if (c) {
+    var bar = '';
+    for (var i = 1; i <= m; i++) bar += '<i class="' + (i <= llenos(c) ? 'on' : '') + '"></i>';
+    var n = prem(c), faltan = m - (c.compras % m);
+    h += '<div class="card stack"><div class="pass-h"><div><div class="eyebrow">Mi avance</div><div style="font-family:var(--serif);font-size:20px;font-weight:600">' + esc(c.nombre) + '</div></div><span class="pill acc">' + llenos(c) + ' de ' + m + '</span></div>' +
+      '<div class="bar">' + bar + '</div>' +
+      (n > 0
+        ? '<div class="pill ok" style="align-self:flex-start">' + premTxt(c) + '</div><p style="font-size:14px;line-height:1.5">' + (n === 1 ? 'Tienes un premio por canjear: ' : 'Tienes ' + n + ' premios por canjear: ') + '<b>' + esc(cfg.premio) + '</b>. Muestra tu código en caja para canjearlo cuando quieras.</p>'
+        : '<p style="font-size:14px;line-height:1.5">Te ' + (faltan === 1 ? 'falta <b>1 compra</b>' : 'faltan <b>' + faltan + ' compras</b>') + ' para ganar: <b>' + esc(cfg.premio) + '</b>.</p>') +
+      (c.bloqueada ? '<div class="pill err" style="align-self:flex-start">Tarjeta bloqueada. Avisa en tienda</div>' : '') +
+      '<p class="muted small">' + (vencida(c) ? 'El avance venció el ' : 'El avance vence el ') + fmt(vence(c).toISOString()) + (n > 0 ? '. Los premios ganados se conservan.' : '.') + '</p>' +
+      '<a class="btn sec" href="#/tarjeta/' + esc(c.id) + '">Ver mi tarjeta y QR</a></div>';
+  } else {
+    h += '<form data-f="portalbuscar" class="card stack"><h2 style="margin:0">Ver mi avance</h2><div class="field"><label for="ptel">Teléfono o código de tu tarjeta</label><input id="ptel" autocomplete="off"></div><div class="err-t" id="ptErr" role="alert"></div><button class="btn">Entrar</button></form>';
+  }
+  var extra = (P.premios || []);
+  h += sec('Premios del programa',
+    '<div class="list"><div><span><b>' + esc(cfg.premio) + '</b><span class="muted small" style="display:block">Al completar ' + m + ' compras</span></span><span class="pill acc">Premio principal</span></div>' +
+    extra.map(function (q) { return '<div><span><b>' + esc(q.n) + '</b>' + (q.d ? '<span class="muted small" style="display:block">' + esc(q.d) + '</span>' : '') + '</span></div>'; }).join('') + '</div>');
+  h += sec('Cómo funciona', ul(['Cada compra suma un sello a tu tarjeta.', 'Al completar ' + m + ' compras ganas: ' + cfg.premio + '.', 'Puedes canjear el premio cuando quieras o seguir sumando: los premios se acumulan.']));
+  var cond = lineas(P.condiciones);
+  if (cond.length) h += sec('Condiciones', ul(cond));
+  var info = '', btns = '';
+  if (P.descripcion) info += '<p style="font-size:14px;line-height:1.5">' + esc(P.descripcion) + '</p>';
+  if (P.horario) info += '<div><div class="eyebrow">Horario</div><div style="font-size:14px;line-height:1.5;white-space:pre-line">' + esc(P.horario) + '</div></div>';
+  if (P.direccion) info += '<div><div class="eyebrow">Dirección</div><div style="font-size:14px;line-height:1.5">' + esc(P.direccion) + '</div></div>';
+  if (digits(P.whatsapp).length >= 8) btns += '<a class="btn small" target="_blank" rel="noopener" href="https://wa.me/' + waPhone(P.whatsapp) + '">WhatsApp</a>';
+  var ig = String(P.instagram || '').replace(/^.*instagram\.com\//i, '').replace(/[^\w.]/g, '');
+  if (ig) btns += '<a class="btn small sec" target="_blank" rel="noopener" href="https://instagram.com/' + ig + '">@' + esc(ig) + '</a>';
+  if (P.direccion) btns += '<a class="btn small sec" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(P.direccion) + '">Cómo llegar</a>';
+  if (info || btns) h += sec('Sobre ' + esc(cfg.negocio), info + (btns ? '<div class="row">' + btns + '</div>' : ''));
+  if (c) {
+    var mov = c.historial.filter(function (x) { return x.t === 'compra' || x.t === 'canje'; }).slice(-8).reverse().map(function (x) {
+      return '<div><span>' + (x.t === 'compra' ? 'Compra' : 'Premio canjeado') + '</span><span class="muted small">' + fmt(x.f) + '</span></div>';
+    }).join('');
+    h += sec('Mis movimientos', mov ? '<div class="list">' + mov + '</div>' : '<p class="muted small">Aún no hay movimientos.</p>');
+  }
+  h += '</div>' + (c ? '' : '<p class="mt"><a href="#/registro">Crear mi tarjeta</a></p>');
+  app.innerHTML = h;
 }
 
 /* ---------- Vista: caja ---------- */
@@ -566,6 +621,16 @@ function vPanel() {
     '<h2 class="mt">Respaldo</h2><div class="card stack"><div class="row">' +
     '<button class="btn sec" data-a="csv">Exportar clientes (CSV)</button><button class="btn sec" data-a="json">Descargar respaldo (JSON)</button>' +
     '<label class="btn sec" style="cursor:pointer">Restaurar respaldo<input id="imp" type="file" accept="application/json" hidden></label></div></div>' +
+    '<h2 class="mt">Portal del cliente</h2><form data-f="portal" class="card stack" novalidate>' +
+    '<p class="muted small">Esto lo ve el cliente al entrar al portal desde su tarjeta. Lo que dejes vacío no se muestra.</p>' +
+    '<div class="field"><label for="pt-desc">Sobre la tienda</label><textarea id="pt-desc" placeholder="Ej. Estudio de uñas en Palín. Manicure, pedicure y diseños a mano.">' + esc(cfg.portal.descripcion) + '</textarea></div>' +
+    '<div class="row"><div class="field"><label for="pt-hor">Horario</label><textarea id="pt-hor" style="min-height:70px" placeholder="Lun a Sáb 9:00 a 18:00">' + esc(cfg.portal.horario) + '</textarea></div>' +
+    '<div class="field"><label for="pt-dir">Dirección</label><textarea id="pt-dir" style="min-height:70px" placeholder="Calle, zona, ciudad">' + esc(cfg.portal.direccion) + '</textarea></div></div>' +
+    '<div class="row"><div class="field"><label for="pt-wa">WhatsApp de la tienda</label><input id="pt-wa" type="tel" inputmode="tel" value="' + esc(cfg.portal.whatsapp) + '"></div>' +
+    '<div class="field"><label for="pt-ig">Instagram</label><input id="pt-ig" placeholder="@tutienda" value="' + esc(cfg.portal.instagram) + '"></div></div>' +
+    '<div class="field"><label for="pt-pre">Otros premios (uno por línea: Nombre | detalle)</label><textarea id="pt-pre" placeholder="Regalo de cumpleaños | Un detalle en el mes de tu cumpleaños">' + esc((cfg.portal.premios || []).map(function (q) { return q.n + (q.d ? ' | ' + q.d : ''); }).join('\n')) + '</textarea></div>' +
+    '<div class="field"><label for="pt-con">Condiciones (una por línea)</label><textarea id="pt-con" style="min-height:140px">' + esc(cfg.portal.condiciones) + '</textarea></div>' +
+    '<button class="btn">Guardar portal</button> <a class="btn sec" href="#/portal">Ver cómo se ve</a></form>' +
     '<h2 class="mt">Diseño de la tarjeta</h2><div class="card stack"><div class="dgrid"><div class="stack">' +
     '<div><label>Estilos listos</label><div class="presets mt" style="margin-top:8px">' + PRESETS.map(function (q, i) { return '<button type="button" class="preset" data-a="preset" data-i="' + i + '"><i style="background:' + q.acento + '"></i>' + q.n + '</button>'; }).join('') + '</div></div>' +
     '<div class="row"><div class="field"><label for="d-acc">Color principal</label><input id="d-acc" type="color" value="' + esc(cfg.acento) + '"></div>' +
@@ -713,7 +778,7 @@ app.addEventListener('change', function (e) {
       var r = JSON.parse(rd.result);
       if (!r || !r.config || !Array.isArray(r.clientes)) throw new Error('formato');
       if (!confirm('Esto reemplaza los datos actuales de este navegador. ¿Continuar?')) return;
-      S = { config: Object.assign({}, DEF.config, r.config), clientes: r.clientes }; S.config.plantillas = Object.assign({}, DEF.config.plantillas, S.config.plantillas);
+      S = { config: Object.assign({}, DEF.config, r.config), clientes: r.clientes }; S.config.plantillas = Object.assign({}, DEF.config.plantillas, S.config.plantillas); S.config.portal = Object.assign({}, DEF.config.portal, S.config.portal);
       save(); applyTheme(); vPanel(); toast('Respaldo restaurado');
     } catch (err) { toast('El archivo no es un respaldo válido'); }
   };
@@ -751,6 +816,16 @@ app.addEventListener('submit', function (e) {
     stopScan();
     cur = find($('#q').value);
     showRes(cur ? '' : 'No se encontró ese cliente', !cur);
+  } else if (k === 'portal') {
+    S.config.portal = {
+      descripcion: $('#pt-desc').value.trim(), horario: $('#pt-hor').value.trim(), direccion: $('#pt-dir').value.trim(),
+      whatsapp: $('#pt-wa').value.trim(), instagram: $('#pt-ig').value.trim(), condiciones: $('#pt-con').value.trim(),
+      premios: lineas($('#pt-pre').value).map(function (l) { var i = l.indexOf('|'); return i < 0 ? { n: l, d: '' } : { n: l.slice(0, i).trim(), d: l.slice(i + 1).trim() }; }).filter(function (q) { return q.n; })
+    };
+    save(); toast('Portal guardado');
+  } else if (k === 'portalbuscar') {
+    var pc = find($('#ptel').value);
+    if (pc) location.hash = '#/portal/' + pc.id; else $('#ptErr').textContent = 'No se encontró en este dispositivo';
   } else if (k === 'promo') {
     var txt = $('#p-txt').value.trim(), lst = listas()[$('#p-aud').value] || [];
     if (!txt) { $('#promoErr').textContent = 'Escribe el mensaje'; return; }
@@ -768,7 +843,7 @@ app.addEventListener('submit', function (e) {
     S.config = { negocio: $('#a-neg').value.trim(), meta: meta, premio: $('#a-pre').value.trim() || DEF.config.premio,
       meses: meses, pin: $('#a-pin').value.trim(), aviso: $('#a-av').value.trim() || DEF.config.aviso,
       plantillas: { inactivos: $('#t-ina').value.trim() || DEF.config.plantillas.inactivos, cumple: $('#t-cum').value.trim() || DEF.config.plantillas.cumple, cerca: $('#t-cer').value.trim() || DEF.config.plantillas.cerca } };
-    ['acento', 'fondo', 'fuente', 'sello', 'logo'].forEach(function (k) { S.config[k] = keep[k]; });
+    ['acento', 'fondo', 'fuente', 'sello', 'logo', 'portal'].forEach(function (k) { S.config[k] = keep[k]; });
     save(); applyTheme(); toast('Ajustes guardados'); vPanel();
   }
 });
