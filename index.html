@@ -745,13 +745,17 @@ function vPanel() {
   var L = listas(), inactivos = L.inactivos, cumples = L.cumples, cerca = L.cerca;
   app.innerHTML =
     '<h1>Panel</h1><p class="lead">Modo de prueba: los datos viven en este navegador. Para usar varios dispositivos hace falta una base de datos en la nube.</p>' +
+    '<div class="card stack" style="margin-bottom:16px"><div class="eyebrow">Modalidad del programa</div>' +
+    '<div class="row"><button class="btn' + (esP() ? ' sec' : '') + '" data-a="modo" data-m="sellos">Sellos por visita</button><button class="btn' + (esP() ? '' : ' sec') + '" data-a="modo" data-m="puntos">Puntos por monto</button></div>' +
+    '<div class="muted small">' + (esP() ? 'Activo: puntos. Cada compra suma según su monto.' : 'Activo: sellos. Cada compra suma un sello.') + ' Los valores se ajustan en Programa de recompensas.</div>' +
+    '<div class="presets">' + [['s-programa', 'Programa'], ['s-promos', 'Promociones'], ['s-clientes', 'Clientes'], ['s-portal', 'Portal'], ['s-diseno', 'Diseño'], ['s-ajustes', 'Ajustes']].map(function (x) { return '<button type="button" class="preset" style="padding:0 14px" data-a="ir" data-t="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div></div>' +
     '<div class="kpis">' +
     '<div class="card kpi"><strong>' + S.clientes.length + '</strong><span>Clientes con tarjeta</span></div>' +
     '<div class="card kpi"><strong>' + comprasMes + '</strong><span>Compras este mes</span></div>' +
     '<div class="card kpi"><strong>' + canjes + '</strong><span>Premios canjeados</span></div>' +
     (esP() ? '<div class="card kpi"><strong>' + S.clientes.reduce(function (a, c) { return a + pts(c); }, 0) + '</strong><span>Puntos en circulación (' + fq(valorPts(S.clientes.reduce(function (a, c) { return a + pts(c); }, 0))) + ')</span></div>' : '') +
     '<div class="card kpi"><strong>' + inactivos.length + '</strong><span>Sin comprar hace 30 días</span></div></div>' +
-    '<h2>Promociones por cliente</h2><div class="grid2">' +
+    '<h2 id="s-promos">Promociones por cliente</h2><div class="grid2">' +
     segmento('Sin comprar hace 30 días', 'Mensaje para que regresen.', inactivos, cfg.plantillas.inactivos) +
     segmento('Cumpleaños este mes', 'Saludo con un detalle.', cumples, cfg.plantillas.cumple) +
     segmento('Cerca del premio', 'Recordatorio que empuja a volver.', cerca, cfg.plantillas.cerca) + '</div>' +
@@ -760,12 +764,12 @@ function vPanel() {
     '<div class="field"><label for="p-aud">Para</label><select id="p-aud"><option value="todos">Todos los clientes</option><option value="inactivos">Sin comprar hace 30 días</option><option value="cumples">Cumpleaños este mes</option><option value="cerca">Cerca del premio</option></select></div>' +
     '<div class="field"><label for="p-txt">Mensaje</label><textarea id="p-txt" placeholder="Ej. Hola {nombre}, este fin de semana tenemos 2x1 en esmaltado en {negocio}."></textarea></div>' +
     '<div class="err-t" id="promoErr" role="alert"></div><button class="btn">Generar lista de envío</button><div id="promoOut"></div></form>' +
-    '<h2 class="mt">Clientes</h2><div class="card stack"><input id="bq" placeholder="Buscar por nombre, teléfono o código" aria-label="Buscar cliente">' +
+    '<h2 class="mt" id="s-clientes">Clientes</h2><div class="card stack"><input id="bq" placeholder="Buscar por nombre, teléfono o código" aria-label="Buscar cliente">' +
     '<div class="scroll"><table class="tbl"><thead><tr><th>Cliente</th><th>Avance</th><th>Última compra</th><th>Canjes</th><th>Estado</th><th></th></tr></thead><tbody id="tb">' + tablaClientes('') + '</tbody></table></div></div>' +
     '<h2 class="mt">Respaldo</h2><div class="card stack"><div class="row">' +
     '<button class="btn sec" data-a="csv">Exportar clientes (CSV)</button><button class="btn sec" data-a="json">Descargar respaldo (JSON)</button>' +
     '<label class="btn sec" style="cursor:pointer">Restaurar respaldo<input id="imp" type="file" accept="application/json" hidden></label></div></div>' +
-    '<h2 class="mt">Programa de recompensas</h2><form data-f="programa" class="card stack" novalidate>' +
+    '<h2 class="mt" id="s-programa">Programa de recompensas</h2><form data-f="programa" class="card stack" novalidate>' +
     '<div class="field"><label for="pg-modo">Modalidad</label><select id="pg-modo"><option value="sellos"' + (!esP() ? ' selected' : '') + '>Sellos por visita o compra</option><option value="puntos"' + (esP() ? ' selected' : '') + '>Puntos según el valor de la compra</option></select></div>' +
     '<div id="pg-s" class="stack"' + (esP() ? ' hidden' : '') + '><p class="muted small">Cada compra suma un sello. Al llenar la tarjeta se gana el premio.</p>' +
     '<div class="row"><div class="field"><label for="pg-meta">Compras para el premio</label><input id="pg-meta" type="number" min="2" max="12" value="' + cfg.meta + '"></div>' +
@@ -779,7 +783,7 @@ function vPanel() {
     '<div class="field"><label for="pg-cat">Premios por puntos (uno por línea: Nombre | puntos)</label><textarea id="pg-cat" placeholder="Q25 de descuento | 500">' + esc(cfg.pts.premios.map(function (r) { return r.n + ' | ' + r.pts; }).join('\n')) + '</textarea></div></div>' +
     '<div class="err-t" id="pgErr" role="alert"></div><button class="btn">Guardar programa</button>' +
     '<p class="muted small" style="line-height:1.5">Cambiar de modalidad no borra nada: los clientes conservan sus sellos y sus puntos, y cada uno se usa según la modalidad activa.</p></form>' +
-    '<h2 class="mt">Portal del cliente</h2><form data-f="portal" class="card stack" novalidate>' +
+    '<h2 class="mt" id="s-portal">Portal del cliente</h2><form data-f="portal" class="card stack" novalidate>' +
     '<p class="muted small">Esto lo ve el cliente al entrar al portal desde su tarjeta. Lo que dejes vacío no se muestra.</p>' +
     '<div class="field"><label for="pt-desc">Sobre la tienda</label><textarea id="pt-desc" placeholder="Ej. Estudio de uñas en Palín. Manicure, pedicure y diseños a mano.">' + esc(cfg.portal.descripcion) + '</textarea></div>' +
     '<div class="row"><div class="field"><label for="pt-hor">Horario</label><textarea id="pt-hor" style="min-height:70px" placeholder="Lun a Sáb 9:00 a 18:00">' + esc(cfg.portal.horario) + '</textarea></div>' +
@@ -793,7 +797,7 @@ function vPanel() {
     '<div class="field"><label for="pt-pre">Otros premios (uno por línea: Nombre | detalle)</label><textarea id="pt-pre" placeholder="Regalo de cumpleaños | Un detalle en el mes de tu cumpleaños">' + esc((cfg.portal.premios || []).map(function (q) { return q.n + (q.d ? ' | ' + q.d : ''); }).join('\n')) + '</textarea></div>' +
     '<div class="field"><label for="pt-con">Condiciones (una por línea)</label><textarea id="pt-con" style="min-height:140px">' + esc(cfg.portal.condiciones) + '</textarea></div>' +
     '<button class="btn">Guardar portal</button> <a class="btn sec" href="#/portal">Ver cómo se ve</a></form>' +
-    '<h2 class="mt">Diseño de la tarjeta</h2><div class="card stack"><div class="dgrid"><div class="stack">' +
+    '<h2 class="mt" id="s-diseno">Diseño de la tarjeta</h2><div class="card stack"><div class="dgrid"><div class="stack">' +
     '<div><label>Estilos listos</label><div class="presets mt" style="margin-top:8px">' + PRESETS.map(function (q, i) { return '<button type="button" class="preset" data-a="preset" data-i="' + i + '"><i style="background:' + q.acento + '"></i>' + q.n + '</button>'; }).join('') + '</div></div>' +
     '<div class="row"><div class="field"><label for="d-acc">Color principal</label><input id="d-acc" type="color" value="' + esc(cfg.acento) + '"></div>' +
     '<div class="field"><label for="d-bg">Color de fondo</label><input id="d-bg" type="color" value="' + esc(cfg.fondo) + '"></div></div>' +
@@ -805,7 +809,7 @@ function vPanel() {
     '<div class="field"><label for="d-logo">Logo</label><input id="d-logo" type="file" accept="image/*" style="height:auto;padding:10px 14px"><span class="muted small">PNG con fondo transparente se ve mejor. Se reduce y se guarda en este navegador.</span></div>' +
     '<div class="row"><button type="button" class="btn sec" data-a="quitarlogo">Quitar logo</button><button type="button" class="btn sec" data-a="resetdiseno">Restablecer diseño</button></div></div>' +
     '<div><div class="eyebrow" style="margin-bottom:8px">Vista previa</div><div id="dprev"></div></div></div></div>' +
-    '<h2 class="mt">Ajustes</h2><form data-f="ajustes" class="card stack" novalidate>' +
+    '<h2 class="mt" id="s-ajustes">Ajustes</h2><form data-f="ajustes" class="card stack" novalidate>' +
     '<div class="row"><div class="field"><label for="a-neg">Nombre del negocio</label><input id="a-neg" value="' + esc(cfg.negocio) + '"></div>' +
     '</div>' +
     '<div class="row"><div class="field"><label for="a-mes">Vigencia (meses desde la última compra)</label><input id="a-mes" type="number" min="1" max="36" value="' + cfg.meses + '"></div>' +
@@ -921,6 +925,8 @@ var actions = {
     showRes(cur.bloqueada ? 'Tarjeta bloqueada' : 'Tarjeta desbloqueada', false);
   },
   abrir: function (b) { sessionStorage.setItem('preq', b.dataset.id); location.hash = '#/caja'; },
+  modo: function (b) { S.config.modo = b.dataset.m === 'puntos' ? 'puntos' : 'sellos'; save(); toast(esP() ? 'Modalidad: puntos por monto' : 'Modalidad: sellos por visita'); vPanel(); },
+  ir: function (b) { var el = document.getElementById(b.dataset.t); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } },
   preset: function (b) { var q = PRESETS[Number(b.dataset.i)]; if (q) setDiseno({ acento: q.acento, fondo: q.fondo, fuente: q.fuente, sello: q.sello }); },
   quitarlogo: function () { setDiseno({ logo: '' }); toast('Logo quitado'); },
   resetdiseno: function () { setDiseno({ acento: DEF.config.acento, fondo: DEF.config.fondo, fuente: DEF.config.fuente, sello: DEF.config.sello, logo: '', logoTam: 'm', logoNombre: true }); toast('Diseño restablecido'); },
