@@ -170,6 +170,7 @@ function save() {
 /* ---------- Utilidades ---------- */
 var $ = function (s, r) { return (r || document).querySelector(s); };
 var app = $('#app');
+migraNiveles();
 var ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -219,6 +220,18 @@ function acum(c) {
   var v = 0, g = 0, p = 0;
   c.historial.forEach(function (h) { if (h.t === 'compra') { v++; g += h.monto || 0; p += h.puntos || 0; } });
   return { visitas: v || c.compras || 0, gasto: g, puntos: p };
+}
+function nivDef(m) {
+  var d = m === 'puntos' ? [0, 500, 1500, 3000] : [0, 5, 15, 30], n = ['Inicial', 'Bronce', 'Plata', 'Oro'];
+  return n.map(function (x, i) { return { n: x, desde: d[i], b: '', mult: 1 }; });
+}
+function nivEsDef(m) {
+  var d = nivDef(m), l = nivelesLista();
+  return l.length === d.length && l.every(function (x, i) { return x.n === d[i].n && x.desde === d[i].desde && !x.b && (x.mult || 1) === 1; });
+}
+function migraNiveles() {
+  var N = S.config.niveles;
+  if (S.config.modo === 'puntos' && N.metrica === 'visitas' && nivEsDef('sellos')) { N.metrica = 'puntos'; N.lista = nivDef('puntos'); save(); }
 }
 function nivelesLista() { return (S.config.niveles.lista || []).slice().sort(function (a, b) { return a.desde - b.desde; }); }
 function nivelColor(n) { var i = nivelesLista().indexOf(n); return TIER_COLORS[(i < 0 ? 0 : i) % TIER_COLORS.length]; }
@@ -1012,7 +1025,11 @@ var actions = {
   tab: function (b) { vPanel(b.dataset.t); window.scrollTo(0, 0); },
   ocultarpasos: function () { S.config.pasosOculto = true; save(); vPanel(); },
   abrir: function (b) { sessionStorage.setItem('preq', b.dataset.id); location.hash = '#/caja'; },
-  modo: function (b) { S.config.modo = b.dataset.m === 'puntos' ? 'puntos' : 'sellos'; marca('programa'); save(); toast(esP() ? 'Modalidad: puntos por monto' : 'Modalidad: sellos por visita'); vPanel(); },
+  modo: function (b) {
+    var nuevo = b.dataset.m === 'puntos' ? 'puntos' : 'sellos', viejo = S.config.modo, N = S.config.niveles;
+    S.config.modo = nuevo;
+    if (nuevo !== viejo && (N.metrica === 'visitas' || N.metrica === 'puntos') && nivEsDef(N.metrica === 'puntos' ? 'puntos' : 'sellos')) { N.metrica = nuevo === 'puntos' ? 'puntos' : 'visitas'; N.lista = nivDef(nuevo); }
+     marca('programa'); save(); toast(esP() ? 'Modalidad: puntos por monto' : 'Modalidad: sellos por visita'); vPanel(); },
   ir: function (b) { var el = document.getElementById(b.dataset.t); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } },
   preset: function (b) { var q = PRESETS[Number(b.dataset.i)]; if (q) setDiseno({ acento: q.acento, fondo: q.fondo, fuente: q.fuente, sello: q.sello }); },
   quitarlogo: function () { setDiseno({ logo: '' }); toast('Logo quitado'); },
