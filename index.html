@@ -129,6 +129,9 @@ var DEF = {
   config: {
     negocio: 'Nail Studio', acento: '#A8475F', fondo: '#FBF1EE', fuente: 'serif', sello: 'corazon', logo: '', logoTam: 'm', logoNombre: true, meta: 5, premio: 'Un diseño de uñas gratis', meses: 12, pin: '1234',
     aviso: 'Acepto el aviso de privacidad y que se use mi información para mi programa de recompensas y promociones.',
+    niveles: { activo: true, metrica: 'visitas', lista: [
+      { n: 'Inicial', desde: 0, b: '', mult: 1 }, { n: 'Bronce', desde: 5, b: '', mult: 1 },
+      { n: 'Plata', desde: 15, b: '', mult: 1 }, { n: 'Oro', desde: 30, b: '', mult: 1 }] },
     modo: 'sellos', minimo: 0,
     pts: { gasto: 1, puntos: 1, valor: 0.05, premios: [{ n: 'Q25 de descuento', pts: 500 }, { n: 'Un diseño de uñas gratis', pts: 1500 }] },
     portal: {
@@ -149,7 +152,7 @@ function clone(o) { return JSON.parse(JSON.stringify(o)); }
 function load() {
   try {
     var r = JSON.parse(localStorage.getItem(KEY));
-    if (r && r.config && Array.isArray(r.clientes)) { r.config = Object.assign({}, DEF.config, r.config); r.config.plantillas = Object.assign({}, DEF.config.plantillas, r.config.plantillas); r.config.portal = Object.assign({}, DEF.config.portal, r.config.portal); r.config.pts = Object.assign({}, DEF.config.pts, r.config.pts); return r; }
+    if (r && r.config && Array.isArray(r.clientes)) { r.config = Object.assign({}, DEF.config, r.config); r.config.plantillas = Object.assign({}, DEF.config.plantillas, r.config.plantillas); r.config.portal = Object.assign({}, DEF.config.portal, r.config.portal); r.config.pts = Object.assign({}, DEF.config.pts, r.config.pts); r.config.niveles = Object.assign({}, DEF.config.niveles, r.config.niveles); return r; }
   } catch (e) {}
   return clone(DEF);
 }
@@ -204,6 +207,29 @@ function premiosPts() { return (S.config.pts.premios || []).slice().sort(functio
 function proximo(c) { var l = premiosPts().filter(function (x) { return x.pts > pts(c); }); return l.length ? l[0] : null; }
 function alcanzables(c) { return premiosPts().filter(function (x) { return x.pts <= pts(c); }); }
 function avanceTxt(c) { return esP() ? pts(c) + ' puntos (' + fq(valorPts(pts(c))) + ')' : llenos(c) + ' de ' + S.config.meta + ' sellos'; }
+var TIER_COLORS = ['#6B5350', '#8A4F22', '#4B5563', '#7A5F00', '#1F5F7F', '#5B3F90'];
+function acum(c) {
+  var v = 0, g = 0, p = 0;
+  c.historial.forEach(function (h) { if (h.t === 'compra') { v++; g += h.monto || 0; p += h.puntos || 0; } });
+  return { visitas: v || c.compras || 0, gasto: g, puntos: p };
+}
+function nivelesLista() { return (S.config.niveles.lista || []).slice().sort(function (a, b) { return a.desde - b.desde; }); }
+function nivelColor(n) { var i = nivelesLista().indexOf(n); return TIER_COLORS[(i < 0 ? 0 : i) % TIER_COLORS.length]; }
+function nivelDe(c) {
+  var N = S.config.niveles, l = nivelesLista(), val = acum(c)[N.metrica] || 0, act = null, sig = null;
+  l.forEach(function (x) { if (x.desde <= val) act = x; });
+  sig = l.filter(function (x) { return x.desde > val; })[0] || null;
+  return { actual: act, siguiente: sig, faltan: sig ? sig.desde - val : 0, valor: val };
+}
+function unidadNivel(n) { var m = S.config.niveles.metrica; return m === 'gasto' ? fq(n) : n + (m === 'visitas' ? (n === 1 ? ' visita' : ' visitas') : ' puntos'); }
+function nivelHtml(c) {
+  if (!S.config.niveles.activo) return '';
+  var n = nivelDe(c); if (!n.actual) return '';
+  var col = nivelColor(n.actual);
+  return '<div style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="pill" style="background:' + col + '1f;color:' + col + ';font-weight:600">Nivel ' + esc(n.actual.n) + '</span>' +
+    (n.actual.b ? '<span class="small muted">' + esc(n.actual.b) + '</span>' : '') + (n.actual.mult > 1 && esP() ? '<span class="small muted">Puntos x' + n.actual.mult + '</span>' : '') + '</div>' +
+    '<div class="small muted">' + (n.siguiente ? 'Te faltan ' + unidadNivel(n.faltan) + ' para el nivel ' + esc(n.siguiente.n) : 'Nivel máximo alcanzado') + '</div></div>';
+}
 function vencida(c) { return (esP() ? pts(c) > 0 : c.compras > 0) && vence(c) < new Date(); }
 function find(q) {
   q = String(q || '').trim();
@@ -272,7 +298,7 @@ function comprar(c, factura, cajero, monto) {
   var mt = Number(String(monto == null ? '' : monto).replace(',', '.')), g = 0;
   if (esP()) {
     if (!(mt > 0)) return { ok: false, msg: 'Escribe el monto de la compra' };
-    g = ganados(mt);
+    g = Math.floor(ganados(mt) * ((S.config.niveles.activo && nivelDe(c).actual && nivelDe(c).actual.mult) || 1));
     if (g <= 0) return { ok: false, msg: 'Con ese monto no se suman puntos (mínimo ' + fq(S.config.pts.gasto) + ')' };
   } else if (S.config.minimo > 0 && !(mt >= S.config.minimo)) {
     return { ok: false, msg: 'La compra mínima para sumar un sello es ' + fq(S.config.minimo) };
@@ -383,16 +409,25 @@ function drawCard(c, cb, im) {
   if (!(im && S.config.logoNombre === false) && nameX + x.measureText(S.config.negocio).width < W - 300) x.fillText(S.config.negocio, nameX, 118);
   x.textAlign = 'right'; x.fillStyle = '#7A5F5B'; x.font = '500 18px ' + SAN; x.fillText('HOLA', W - 80, 100);
   x.fillStyle = '#3B2626'; x.font = '600 28px ' + SAN; x.fillText(c.nombre.slice(0, 22), W - 80, 134);
+  if (S.config.niveles.activo) {
+    var nv = nivelDe(c);
+    if (nv.actual) {
+      var tx = ('NIVEL ' + nv.actual.n).toUpperCase(), col = nivelColor(nv.actual);
+      x.font = '700 20px ' + SAN; var tw = x.measureText(tx).width + 36;
+      rr(80, 174, tw, 38, 19); x.fillStyle = col; x.globalAlpha = 0.14; x.fill(); x.globalAlpha = 1;
+      x.fillStyle = col; x.textAlign = 'left'; x.fillText(tx, 98, 194);
+    }
+  }
   // sellos
   var m = S.config.meta, per = Math.min(m, 6), rows = Math.ceil(m / per), R = 40, gap = 20;
   for (var i = 0; i < (esP() ? 0 : m); i++) {
-    var col = i % per, row = Math.floor(i / per), cx = 80 + R + col * (2 * R + gap), cy = 235 + R + row * (2 * R + gap);
+    var col = i % per, row = Math.floor(i / per), cx = 80 + R + col * (2 * R + gap), cy = 245 + R + row * (2 * R + gap);
     x.beginPath(); x.arc(cx, cy, R, 0, 7);
     if (i < llenos(c)) { x.fillStyle = acc; x.fill(); x.fillStyle = '#fff'; x.font = '700 34px ' + SAN; x.textAlign = 'center'; x.fillText(S.config.sello === 'estrella' ? '★' : S.config.sello === 'check' ? '✓' : '♥', cx, cy + 2); }
     else { x.setLineDash([8, 7]); x.lineWidth = 2.5; x.strokeStyle = i === m - 1 ? acc : '#B89A94'; x.stroke(); x.setLineDash([]);
       x.fillStyle = i === m - 1 ? acc : '#7A5F5B'; x.font = '500 30px ' + SER; x.textAlign = 'center'; x.fillText(i === m - 1 ? '✦' : String(i + 1), cx, cy + 2); }
   }
-  var y = esP() ? 235 : 235 + rows * (2 * R + gap) + 30;
+  var y = esP() ? 245 : 245 + rows * (2 * R + gap) + 30;
   if (esP()) {
     var nx = proximo(c), pct = nx ? Math.min(1, pts(c) / nx.pts) : 1;
     x.textAlign = 'left'; x.fillStyle = '#7A5F5B'; x.font = '500 18px ' + SAN; x.fillText('MIS PUNTOS', 80, y);
@@ -499,6 +534,7 @@ function passPuntos(c) {
     '<div><div class="pbar"><i style="width:' + pct + '%"></i></div>' + (nx ? '<div class="small muted" style="margin-top:6px">Te faltan ' + (nx.pts - pts(c)) + ' puntos</div>' : '') + '</div>' +
     (disp.length ? '<div class="pill ok" style="align-self:flex-start;white-space:normal">Puedes canjear: ' + disp.map(function (x) { return esc(x.n); }).join(', ') + '</div>' : '') +
     (c.bloqueada ? '<div class="pill err" style="align-self:flex-start">Tarjeta bloqueada</div>' : '') +
+    nivelHtml(c) +
     '<div class="qr">' + qrSvg(c.id) + '<div class="code">' + esc(c.id) + '</div></div>' +
     '<div class="small muted" style="text-align:center">' + (vencida(c) ? 'Vencidos el ' : 'Puntos vigentes hasta el ') + fmt(vence(c).toISOString()) + '</div></div>';
 }
@@ -518,6 +554,7 @@ function passHtml(c) {
     '<div style="text-align:right"><div class="eyebrow">Premio</div><div style="font-size:18px;font-weight:600;letter-spacing:-.3px">' + esc(S.config.premio) + '</div></div></div>' +
     (listo ? '<div class="pill ok" style="align-self:flex-start">' + premTxt(c) + '. Mostrar en caja</div>' : '') +
     (c.bloqueada ? '<div class="pill err" style="align-self:flex-start">Tarjeta bloqueada</div>' : '') +
+    nivelHtml(c) +
     '<div class="qr">' + qrSvg(c.id) + '<div class="code">' + esc(c.id) + '</div></div>' +
     '<div class="small muted" style="text-align:center">' + (vencida(c) ? 'Vencida el ' : 'Válida hasta el ') + fmt(vence(c).toISOString()) + '</div></div>';
 }
@@ -594,6 +631,15 @@ function vPortal(id) {
   h += sec('Premios del programa',
     '<div class="list"><div><span><b>' + esc(cfg.premio) + '</b><span class="muted small" style="display:block">Al completar ' + m + ' compras</span></span><span class="pill acc">Premio principal</span></div>' +
     extra.map(function (q) { return '<div><span><b>' + esc(q.n) + '</b>' + (q.d ? '<span class="muted small" style="display:block">' + esc(q.d) + '</span>' : '') + '</span></div>'; }).join('') + '</div>');
+  if (S.config.niveles.activo) {
+    var nl = nivelesLista(), ac = c ? nivelDe(c).actual : null;
+    h += sec('Niveles', '<p class="muted small" style="line-height:1.5">Se alcanzan por ' + (S.config.niveles.metrica === 'gasto' ? 'lo que has gastado en total' : S.config.niveles.metrica === 'puntos' ? 'los puntos acumulados en total' : 'el total de visitas') + '. Canjear premios no baja tu nivel.</p><div class="list">' +
+      nl.map(function (x) {
+        var col = nivelColor(x), cur = ac === x;
+        return '<div><span><b style="color:' + col + '">' + esc(x.n) + '</b>' + (cur ? ' <span class="pill acc">Tu nivel</span>' : '') +
+          '<span class="muted small" style="display:block">' + (x.desde === 0 ? 'Desde el inicio' : 'Desde ' + unidadNivel(x.desde)) + (x.b ? ' · ' + esc(x.b) : '') + (x.mult > 1 && esP() ? ' · puntos x' + x.mult : '') + '</span></span></div>';
+      }).join('') + '</div>' + (c ? nivelHtml(c) : ''));
+  }
   if (esP()) h += sec('Cómo funciona', ul(['Ganas ' + S.config.pts.puntos + (S.config.pts.puntos === 1 ? ' punto' : ' puntos') + ' por cada ' + fq(S.config.pts.gasto) + ' de compra.', 'Cada punto vale ' + fq(S.config.pts.valor) + ' de descuento.', 'Cambia tus puntos por un premio o úsalos como descuento en tu próxima compra.']));
   else h += sec('Cómo funciona', ul(['Cada compra suma un sello a tu tarjeta.', 'Al completar ' + m + ' compras ganas: ' + cfg.premio + '.', 'Puedes canjear el premio cuando quieras o seguir sumando: los premios se acumulan.']));
   var cond = lineas(P.condiciones);
@@ -658,6 +704,7 @@ function showRes(msg, bad) {
     (msg ? '<div class="pill ' + (bad ? 'err' : 'ok') + '" style="align-self:flex-start;white-space:normal" role="alert">' + esc(msg) + '</div>' : '') +
     '<div class="pass-h"><div><div class="eyebrow">Cliente encontrado</div><div style="font-size:18px;font-weight:600;letter-spacing:-.3px">' + esc(c.nombre) + '</div>' +
     '<div class="muted small">' + esc(c.telefono) + ' · ' + esc(c.id) + '</div></div><span class="pill acc">' + (P ? pts(c) + ' pts' : llenos(c) + ' de ' + m) + '</span></div>' +
+    nivelHtml(c) +
     (P ? '<div class="small muted">Equivalen a ' + fq(valorPts(pts(c))) + (nx ? ' · faltan ' + (nx.pts - pts(c)) + ' para ' + esc(nx.n) : '') + '</div>' : '<div class="bar">' + bar + '</div>') +
     (!P && listo ? '<div class="pill ok" style="align-self:flex-start">' + premTxt(c) + ': ' + esc(S.config.premio) + '</div>' : '') +
     (P && disp.length ? '<div class="pill ok" style="align-self:flex-start;white-space:normal">Alcanza para: ' + disp.map(function (x) { return esc(x.n); }).join(', ') + '</div>' : '') +
@@ -691,7 +738,7 @@ function stopScan() {
 /* ---------- Vista: panel ---------- */
 function msg(tpl, c) {
   var P = esP(), nx = P ? proximo(c) : null;
-  var v = { nombre: c.nombre.split(' ')[0], negocio: S.config.negocio, avance: avanceTxt(c), unidad: P ? 'puntos' : 'compras',
+  var v = { nombre: c.nombre.split(' ')[0], negocio: S.config.negocio, nivel: (nivelDe(c).actual || { n: '' }).n, avance: avanceTxt(c), unidad: P ? 'puntos' : 'compras',
     faltan: P ? (nx ? nx.pts - pts(c) : 0) : S.config.meta - (c.compras % S.config.meta), premio: P ? (nx ? nx.n : 'tu próximo premio') : S.config.premio,
     compras: P ? c.compras : llenos(c), meta: S.config.meta, puntos: pts(c), valor: fq(valorPts(pts(c))) };
   return String(tpl || '').replace(/\{(\w+)\}/g, function (m, k) { return k in v ? v[k] : m; });
@@ -725,7 +772,7 @@ function tablaClientes(q) {
   var rows = S.clientes.filter(function (c) {
     return !q || c.nombre.toLowerCase().indexOf(q) >= 0 || digits(c.telefono).indexOf(digits(q) || '#') >= 0 || c.id.toLowerCase().indexOf(q) >= 0;
   }).sort(function (a, b) { return new Date(actividad(b)) - new Date(actividad(a)); }).map(function (c) {
-    return '<tr><td><b>' + esc(c.nombre) + '</b><small>' + esc(c.telefono) + ' · ' + esc(c.id) + '</small></td>' +
+    return '<tr><td><b>' + esc(c.nombre) + '</b>' + (S.config.niveles.activo && nivelDe(c).actual ? ' <span class="pill" style="color:' + nivelColor(nivelDe(c).actual) + '">' + esc(nivelDe(c).actual.n) + '</span>' : '') + '<small>' + esc(c.telefono) + ' · ' + esc(c.id) + '</small></td>' +
       '<td>' + (esP() ? pts(c) + ' pts' : llenos(c) + '/' + S.config.meta) + (!esP() && prem(c) > 1 ? ' <span class="pill acc">+' + (prem(c) - 1) + '</span>' : '') + '</td><td>' + fmt(ultima(c)) + '</td><td>' + c.canjes + '</td>' +
       '<td>' + (c.bloqueada ? '<span class="pill err">Bloqueada</span>' : (esP() ? alcanzables(c).length > 0 : prem(c) > 0) ? '<span class="pill ok">' + (esP() ? 'Puede canjear' : prem(c) > 1 ? prem(c) + ' premios' : 'Premio') + '</span>' : '<span class="pill">Activa</span>') + '</td>' +
       '<td><button class="btn small sec" data-a="abrir" data-id="' + esc(c.id) + '">Abrir en caja</button></td></tr>';
@@ -748,7 +795,7 @@ function vPanel() {
     '<div class="card stack" style="margin-bottom:16px"><div class="eyebrow">Modalidad del programa</div>' +
     '<div class="row"><button class="btn' + (esP() ? ' sec' : '') + '" data-a="modo" data-m="sellos">Sellos por visita</button><button class="btn' + (esP() ? '' : ' sec') + '" data-a="modo" data-m="puntos">Puntos por monto</button></div>' +
     '<div class="muted small">' + (esP() ? 'Activo: puntos. Cada compra suma según su monto.' : 'Activo: sellos. Cada compra suma un sello.') + ' Los valores se ajustan en Programa de recompensas.</div>' +
-    '<div class="presets">' + [['s-programa', 'Programa'], ['s-promos', 'Promociones'], ['s-clientes', 'Clientes'], ['s-portal', 'Portal'], ['s-diseno', 'Diseño'], ['s-ajustes', 'Ajustes']].map(function (x) { return '<button type="button" class="preset" style="padding:0 14px" data-a="ir" data-t="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div></div>' +
+    '<div class="presets">' + [['s-programa', 'Programa'], ['s-niveles', 'Niveles'], ['s-promos', 'Promociones'], ['s-clientes', 'Clientes'], ['s-portal', 'Portal'], ['s-diseno', 'Diseño'], ['s-ajustes', 'Ajustes']].map(function (x) { return '<button type="button" class="preset" style="padding:0 14px" data-a="ir" data-t="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div></div>' +
     '<div class="kpis">' +
     '<div class="card kpi"><strong>' + S.clientes.length + '</strong><span>Clientes con tarjeta</span></div>' +
     '<div class="card kpi"><strong>' + comprasMes + '</strong><span>Compras este mes</span></div>' +
@@ -760,7 +807,7 @@ function vPanel() {
     segmento('Cumpleaños este mes', 'Saludo con un detalle.', cumples, cfg.plantillas.cumple) +
     segmento('Cerca del premio', 'Recordatorio que empuja a volver.', cerca, cfg.plantillas.cerca) + '</div>' +
     '<form data-f="promo" class="card stack mt"><h2>Promoción a la medida</h2>' +
-    '<p class="muted small">Escribe un mensaje, elige a quién va y se genera la lista con el botón de WhatsApp de cada cliente. Las variables {nombre}, {negocio}, {avance}, {faltan}, {unidad}, {premio}, {puntos}, {valor}, {compras} y {meta} se reemplazan solas.</p>' +
+    '<p class="muted small">Escribe un mensaje, elige a quién va y se genera la lista con el botón de WhatsApp de cada cliente. Las variables {nombre}, {negocio}, {nivel}, {avance}, {faltan}, {unidad}, {premio}, {puntos}, {valor}, {compras} y {meta} se reemplazan solas.</p>' +
     '<div class="field"><label for="p-aud">Para</label><select id="p-aud"><option value="todos">Todos los clientes</option><option value="inactivos">Sin comprar hace 30 días</option><option value="cumples">Cumpleaños este mes</option><option value="cerca">Cerca del premio</option></select></div>' +
     '<div class="field"><label for="p-txt">Mensaje</label><textarea id="p-txt" placeholder="Ej. Hola {nombre}, este fin de semana tenemos 2x1 en esmaltado en {negocio}."></textarea></div>' +
     '<div class="err-t" id="promoErr" role="alert"></div><button class="btn">Generar lista de envío</button><div id="promoOut"></div></form>' +
@@ -783,6 +830,13 @@ function vPanel() {
     '<div class="field"><label for="pg-cat">Premios por puntos (uno por línea: Nombre | puntos)</label><textarea id="pg-cat" placeholder="Q25 de descuento | 500">' + esc(cfg.pts.premios.map(function (r) { return r.n + ' | ' + r.pts; }).join('\n')) + '</textarea></div></div>' +
     '<div class="err-t" id="pgErr" role="alert"></div><button class="btn">Guardar programa</button>' +
     '<p class="muted small" style="line-height:1.5">Cambiar de modalidad no borra nada: los clientes conservan sus sellos y sus puntos, y cada uno se usa según la modalidad activa.</p></form>' +
+    '<h2 class="mt" id="s-niveles">Niveles de clientes</h2><form data-f="niveles" class="card stack" novalidate>' +
+    '<p class="muted small">Categorías según lo que cada cliente acumula en total. Cambian solas y canjear premios no las baja. Puedes usar los nombres y la cantidad que quieras.</p>' +
+    '<div class="row"><div class="field"><label for="nv-act">Niveles</label><select id="nv-act"><option value="si"' + (cfg.niveles.activo ? ' selected' : '') + '>Activados</option><option value="no"' + (!cfg.niveles.activo ? ' selected' : '') + '>Desactivados</option></select></div>' +
+    '<div class="field"><label for="nv-met">Se miden por</label><select id="nv-met"><option value="visitas"' + (cfg.niveles.metrica === 'visitas' ? ' selected' : '') + '>Visitas o compras</option><option value="gasto"' + (cfg.niveles.metrica === 'gasto' ? ' selected' : '') + '>Gasto total (Q)</option><option value="puntos"' + (cfg.niveles.metrica === 'puntos' ? ' selected' : '') + '>Puntos ganados en total</option></select></div></div>' +
+    '<div class="field"><label for="nv-lista">Niveles (uno por línea: Nombre | desde | beneficio | multiplicador de puntos)</label><textarea id="nv-lista" style="min-height:130px" placeholder="Oro | 30 | Regalo de cumpleaños | 1.5">' + esc(nivelesLista().map(function (x) { return [x.n, x.desde, x.b || '', x.mult || 1].join(' | '); }).join('\n')) + '</textarea>' +
+    '<span class="muted small">"Desde" es la cantidad mínima en la medida elegida. El beneficio y el multiplicador son opcionales; el multiplicador solo aplica en modalidad de puntos (1 = normal, 1.5 = 50% más puntos). El primer nivel debe empezar en 0.</span></div>' +
+    '<div class="err-t" id="nvErr" role="alert"></div><button class="btn">Guardar niveles</button></form>' +
     '<h2 class="mt" id="s-portal">Portal del cliente</h2><form data-f="portal" class="card stack" novalidate>' +
     '<p class="muted small">Esto lo ve el cliente al entrar al portal desde su tarjeta. Lo que dejes vacío no se muestra.</p>' +
     '<div class="field"><label for="pt-desc">Sobre la tienda</label><textarea id="pt-desc" placeholder="Ej. Estudio de uñas en Palín. Manicure, pedicure y diseños a mano.">' + esc(cfg.portal.descripcion) + '</textarea></div>' +
@@ -815,7 +869,7 @@ function vPanel() {
     '<div class="row"><div class="field"><label for="a-mes">Vigencia (meses desde la última compra)</label><input id="a-mes" type="number" min="1" max="36" value="' + cfg.meses + '"></div>' +
     '<div class="field"><label for="a-pin">PIN del personal</label><input id="a-pin" value="' + esc(cfg.pin) + '" inputmode="numeric"></div></div>' +
     '<div class="field"><label for="a-av">Texto de consentimiento</label><input id="a-av" value="' + esc(cfg.aviso) + '"></div>' +
-    '<h2 style="margin-top:8px">Mensajes automáticos</h2><p class="muted small">Variables disponibles: {nombre}, {negocio}, {avance}, {faltan}, {unidad}, {premio}, {puntos}, {valor}, {compras}, {meta}.</p>' +
+    '<h2 style="margin-top:8px">Mensajes automáticos</h2><p class="muted small">Variables disponibles: {nombre}, {negocio}, {nivel}, {avance}, {faltan}, {unidad}, {premio}, {puntos}, {valor}, {compras}, {meta}.</p>' +
     '<div class="field"><label for="t-ina">Cliente sin comprar hace 30 días</label><textarea id="t-ina">' + esc(cfg.plantillas.inactivos) + '</textarea></div>' +
     '<div class="field"><label for="t-cum">Cumpleaños</label><textarea id="t-cum">' + esc(cfg.plantillas.cumple) + '</textarea></div>' +
     '<div class="field"><label for="t-cer">Cerca del premio</label><textarea id="t-cer">' + esc(cfg.plantillas.cerca) + '</textarea></div>' +
@@ -974,7 +1028,7 @@ app.addEventListener('change', function (e) {
       var r = JSON.parse(rd.result);
       if (!r || !r.config || !Array.isArray(r.clientes)) throw new Error('formato');
       if (!confirm('Esto reemplaza los datos actuales de este navegador. ¿Continuar?')) return;
-      S = { config: Object.assign({}, DEF.config, r.config), clientes: r.clientes }; S.config.plantillas = Object.assign({}, DEF.config.plantillas, S.config.plantillas); S.config.portal = Object.assign({}, DEF.config.portal, S.config.portal); S.config.pts = Object.assign({}, DEF.config.pts, S.config.pts);
+      S = { config: Object.assign({}, DEF.config, r.config), clientes: r.clientes }; S.config.plantillas = Object.assign({}, DEF.config.plantillas, S.config.plantillas); S.config.portal = Object.assign({}, DEF.config.portal, S.config.portal); S.config.pts = Object.assign({}, DEF.config.pts, S.config.pts); S.config.niveles = Object.assign({}, DEF.config.niveles, S.config.niveles);
       save(); applyTheme(); vPanel(); toast('Respaldo restaurado');
     } catch (err) { toast('El archivo no es un respaldo válido'); }
   };
@@ -1030,6 +1084,18 @@ app.addEventListener('submit', function (e) {
       nuevo.pts = { gasto: g2, puntos: pp2, valor: v2, premios: cat };
     }
     Object.assign(S.config, nuevo); save(); toast('Programa guardado'); vPanel();
+  } else if (k === 'niveles') {
+    var ne = $('#nvErr'), lst = lineas($('#nv-lista').value).map(function (l) {
+      var a = l.split('|').map(function (z) { return z.trim(); });
+      return { n: a[0], desde: Number(a[1]), b: a[2] || '', mult: a[3] ? Number(a[3]) : 1 };
+    });
+    if (!lst.length || lst.length > 6) { ne.textContent = 'Escribe de 1 a 6 niveles'; return; }
+    if (lst.some(function (x) { return !x.n || !(x.desde >= 0) || !(x.mult >= 1 && x.mult <= 5); })) { ne.textContent = 'Revisa el formato: Nombre | desde | beneficio | multiplicador (entre 1 y 5)'; return; }
+    lst.sort(function (a, b) { return a.desde - b.desde; });
+    if (lst[0].desde !== 0) { ne.textContent = 'El primer nivel debe empezar en 0'; return; }
+    if (lst.some(function (x, i) { return i && x.desde === lst[i - 1].desde; })) { ne.textContent = 'Dos niveles no pueden empezar en el mismo número'; return; }
+    S.config.niveles = { activo: $('#nv-act').value === 'si', metrica: $('#nv-met').value, lista: lst };
+    save(); toast('Niveles guardados'); vPanel();
   } else if (k === 'portal') {
     S.config.portal = {
       descripcion: $('#pt-desc').value.trim(), horario: $('#pt-hor').value.trim(), direccion: $('#pt-dir').value.trim(),
@@ -1056,7 +1122,7 @@ app.addEventListener('submit', function (e) {
     S.config = { negocio: $('#a-neg').value.trim(),
       meses: meses, pin: $('#a-pin').value.trim(), aviso: $('#a-av').value.trim() || DEF.config.aviso,
       plantillas: { inactivos: $('#t-ina').value.trim() || DEF.config.plantillas.inactivos, cumple: $('#t-cum').value.trim() || DEF.config.plantillas.cumple, cerca: $('#t-cer').value.trim() || DEF.config.plantillas.cerca } };
-    ['acento', 'fondo', 'fuente', 'sello', 'logo', 'logoTam', 'logoNombre', 'portal', 'meta', 'premio', 'modo', 'minimo', 'pts'].forEach(function (k) { S.config[k] = keep[k]; });
+    ['acento', 'fondo', 'fuente', 'sello', 'logo', 'logoTam', 'logoNombre', 'niveles', 'portal', 'meta', 'premio', 'modo', 'minimo', 'pts'].forEach(function (k) { S.config[k] = keep[k]; });
     save(); applyTheme(); toast('Ajustes guardados'); vPanel();
   }
 });
