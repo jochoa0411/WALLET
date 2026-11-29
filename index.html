@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#F5F5F7">
+<title>Tarjeta de lealtad</title>
+<style>
+:root{
+  --bg:#F5F5F7; --panel:#FFFFFF; --text:#1D1D1F; --muted:#6E6E73; --line:#E5E5EA; --field:#8E8E93;
+  --accent:#0A4D9C; --ok:#1E8E3E; --err:#C62828;
+  --soft:color-mix(in srgb, var(--text) 6%, transparent);
+}
+@media (prefers-color-scheme: dark){
+  :root{--bg:#000; --panel:#1C1C1E; --text:#F5F5F7; --muted:#98989D; --line:#38383A; --field:#8E8E93; --ok:#30D158; --err:#FF453A}
+}
+*{box-sizing:border-box;margin:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased;min-height:100vh}
+a{color:var(--accent)}
+header.top{background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.top-in{max-width:980px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;letter-spacing:-.2px;font-size:15px}
+.logo{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);display:grid;place-items:center;font-weight:700;font-size:12px;background:var(--panel)}
+nav{display:flex;gap:4px;margin-left:auto}
+nav a{padding:8px 14px;border-radius:999px;font-size:14px;font-weight:500;color:var(--muted);text-decoration:none}
+nav a.on{background:var(--soft);color:var(--text);font-weight:600}
+main{max-width:980px;margin:0 auto;padding:24px 16px 72px}
+h1{font-size:28px;font-weight:600;letter-spacing:-.6px;margin-bottom:4px}
+h2{font-size:18px;font-weight:600;letter-spacing:-.3px;margin-bottom:12px}
+.lead{color:var(--muted);font-size:14px;margin-bottom:20px;line-height:1.5}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:20px}
+.stack{display:flex;flex-direction:column;gap:14px}
+.mt{margin-top:16px}
+label{font-size:13px;font-weight:600}
+input,select{width:100%;height:48px;border-radius:12px;border:1px solid var(--field);padding:0 14px;font:inherit;font-size:16px;background:var(--panel);color:var(--text)}
+input[type=checkbox]{width:24px;height:24px;flex:none;accent-color:var(--accent)}
+input[type=color]{padding:4px}
+.field{display:flex;flex-direction:column;gap:6px}
+.check{display:flex;gap:12px;align-items:flex-start}
+.check label{font-weight:400;color:var(--muted);line-height:1.5}
+.btn{height:50px;border-radius:12px;border:0;background:var(--accent);color:#fff;font:inherit;font-size:16px;font-weight:600;cursor:pointer;padding:0 20px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.btn.sec{background:var(--panel);color:var(--text);border:1px solid var(--line)}
+.btn.small{height:36px;font-size:13px;padding:0 12px;border-radius:10px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row>*{flex:1;min-width:140px}
+.pill{font-size:12px;font-weight:500;padding:3px 10px;border-radius:999px;background:var(--soft);color:var(--muted);white-space:nowrap}
+.pill.ok{background:color-mix(in srgb,var(--ok) 12%,transparent);color:var(--ok)}
+.pill.err{background:color-mix(in srgb,var(--err) 12%,transparent);color:var(--err)}
+.pill.acc{background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent)}
+.err-t{color:var(--err);font-size:13px;min-height:18px}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.kpi strong{display:block;font-size:26px;font-weight:600;letter-spacing:-.5px}
+.kpi span{font-size:11px;color:var(--muted)}
+.pass{max-width:360px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+.pass-h{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.eyebrow{font-size:10px;letter-spacing:.6px;color:var(--muted);font-weight:500;text-transform:uppercase}
+.stamps{display:flex;gap:8px;flex-wrap:wrap}
+.stamp{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-size:15px;flex:none}
+.stamp.on{background:var(--accent);color:#fff}
+.stamp.off{background:var(--bg);border:1px solid var(--line);color:var(--muted)}
+.stamp.gift{border:1.5px dashed var(--accent);color:var(--accent);background:var(--panel)}
+.pass-f{display:flex;justify-content:space-between;gap:12px}
+.big{font-size:26px;font-weight:600;letter-spacing:-.5px}
+.qr{align-self:center;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;align-items:center;gap:6px;color:#1D1D1F}
+.code{font-size:13px;letter-spacing:1.5px;font-weight:600}
+.bar{display:flex;gap:6px}
+.bar i{flex:1;height:6px;border-radius:3px;background:var(--line)}
+.bar i.on{background:var(--accent)}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th{font-size:10px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);text-align:left;padding:10px 12px;background:var(--soft);font-weight:500}
+.tbl td{padding:12px;border-bottom:1px solid var(--line);vertical-align:middle}
+.tbl tr:last-child td{border-bottom:0}
+.tbl td small{display:block;color:var(--muted);font-size:12px}
+.scroll{overflow-x:auto}
+.list{display:flex;flex-direction:column}
+.list>div{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+.list>div:last-child{border-bottom:0}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+#reader{width:100%;max-width:360px;margin:0 auto}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:12px 18px;border-radius:12px;font-size:14px;font-weight:500;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;z-index:20}
+#toast.on{opacity:1}
+details summary{cursor:pointer;font-weight:600;font-size:14px}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-in">
+    <div class="brand"><span class="logo" id="hLogo">TM</span><span id="hName">Tu marca</span></div>
+    <nav aria-label="Secciones">
+      <a href="#/registro" data-nav="registro">Tarjeta</a>
+      <a href="#/caja" data-nav="caja">Caja</a>
+      <a href="#/panel" data-nav="panel">Panel</a>
+    </nav>
+  </div>
+</header>
+<main id="app"></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript>Esta página necesita JavaScript.</noscript>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" defer></script>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+'use strict';
+
+/* ---------- Datos ---------- */
+var KEY = 'lealtad.v1';
+var DEF = {
+  config: {
+    negocio: 'Tu marca', acento: '#0A4D9C', meta: 5, premio: 'Q100 de descuento', meses: 12, pin: '1234',
+    aviso: 'Acepto el aviso de privacidad y que se use mi información para mi programa de recompensas y promociones.'
+  },
+  clientes: []
+};
+var S = load();
+function clone(o) { return JSON.parse(JSON.stringify(o)); }
+function load() {
+  try {
+    var r = JSON.parse(localStorage.getItem(KEY));
+    if (r && r.config && Array.isArray(r.clientes)) { r.config = Object.assign({}, DEF.config, r.config); return r; }
+  } catch (e) {}
+  return clone(DEF);
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('No se pudo guardar en este navegador'); }
+}
+
+/* ---------- Utilidades ---------- */
+var $ = function (s, r) { return (r || document).querySelector(s); };
+var app = $('#app');
+var ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function newId() {
+  var id;
+  do {
+    var a = new Uint8Array(8);
+    crypto.getRandomValues(a);
+    id = Array.prototype.map.call(a, function (x) { return ALPHA[x % ALPHA.length]; }).join('');
+  } while (S.clientes.some(function (c) { return c.id === id; }));
+  return id;
+}
+function digits(p) { return String(p || '').replace(/\D/g, ''); }
+function last8(p) { return digits(p).slice(-8); }
+function waPhone(p) { var d = digits(p); return d.length === 8 ? '502' + d : d; }
+function now() { return new Date().toISOString(); }
+function fmt(iso) {
+  return iso ? new Date(iso).toLocaleDateString('es-GT', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+}
+function ultima(c) {
+  for (var i = c.historial.length - 1; i >= 0; i--) if (c.historial[i].t === 'compra') return c.historial[i].f;
+  return null;
+}
+function actividad(c) { return ultima(c) || c.creado; }
+function vence(c) {
+  var d = new Date(actividad(c));
+  d.setMonth(d.getMonth() + Number(S.config.meses || 12));
+  return d;
+}
+function vencida(c) { return c.compras > 0 && vence(c) < new Date(); }
+function find(q) {
+  q = String(q || '').trim();
+  if (!q) return null;
+  var up = q.toUpperCase();
+  var byId = S.clientes.filter(function (c) { return c.id === up; })[0];
+  if (byId) return byId;
+  var d = digits(q);
+  if (d.length >= 8) return S.clientes.filter(function (c) { return last8(c.telefono) === last8(d); })[0] || null;
+  return null;
+}
+function byId(id) { return S.clientes.filter(function (c) { return c.id === id; })[0] || null; }
+function toast(msg) {
+  var t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(function () { t.classList.remove('on'); }, 2600);
+}
+function download(name, text, mime) {
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: mime }));
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+}
+function iniciales(n) {
+  var p = String(n || '').trim().split(/\s+/).filter(Boolean);
+  if (!p.length) return 'TM';
+  return (p.length > 1 ? p[0][0] + p[1][0] : p[0].slice(0, 2)).toUpperCase();
+}
+function applyTheme() {
+  document.documentElement.style.setProperty('--accent', S.config.acento);
+  $('#hName').textContent = S.config.negocio;
+  $('#hLogo').textContent = iniciales(S.config.negocio);
+}
+
+/* ---------- Reglas de negocio ---------- */
+function comprar(c, factura, cajero) {
+  if (c.bloqueada) return { ok: false, msg: 'Tarjeta bloqueada' };
+  factura = String(factura || '').trim();
+  if (factura) {
+    var dup = S.clientes.some(function (x) {
+      return x.historial.some(function (h) {
+        return h.t === 'compra' && h.factura && h.factura.toLowerCase() === factura.toLowerCase();
+      });
+    });
+    if (dup) return { ok: false, msg: 'Esa factura ya se registró' };
+  }
+  if (vencida(c)) {
+    c.compras = 0;
+    c.historial.push({ t: 'ajuste', f: now(), nota: 'Tarjeta vencida, se reinició el avance', cajero: cajero });
+  }
+  if (c.compras >= S.config.meta) return { ok: false, msg: 'Hay un premio disponible: canjearlo antes de sumar' };
+  c.compras++;
+  c.historial.push({ t: 'compra', f: now(), factura: factura, cajero: cajero });
+  save();
+  return { ok: true, msg: c.compras >= S.config.meta ? 'Compra sumada. Premio disponible' : 'Compra sumada' };
+}
+function canjear(c, cajero) {
+  if (c.bloqueada) return { ok: false, msg: 'Tarjeta bloqueada' };
+  if (c.compras < S.config.meta) return { ok: false, msg: 'Aún no completa las compras' };
+  c.compras = 0;
+  c.canjes++;
+  c.historial.push({ t: 'canje', f: now(), nota: S.config.premio, cajero: cajero });
+  save();
+  return { ok: true, msg: 'Premio canjeado' };
+}
+
+/* ---------- Íconos ---------- */
+var CHECK = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l4.5 4.5L19 7"/></svg>';
+var GIFT = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11h16v9H4z"/><path d="M3 7h18v4H3z"/><path d="M12 7v13"/><path d="M12 7c-1.5-3.5-5.5-3-4.5 0"/><path d="M12 7c1.5-3.5 5.5-3 4.5 0"/></svg>';
+
+/* ---------- QR ---------- */
+function qrSvg(text) {
+  if (typeof window.qrcode !== 'function') {
+    return '<p class="muted small">No cargó el generador de QR. Revisa la conexión y recarga.</p>';
+  }
+  var q = window.qrcode(0, 'M');
+  q.addData(text);
+  q.make();
+  var n = q.getModuleCount(), d = '';
+  for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) if (q.isDark(r, c)) d += 'M' + c + ' ' + r + 'h1v1h-1z';
+  return '<svg viewBox="-2 -2 ' + (n + 4) + ' ' + (n + 4) + '" width="180" height="180" shape-rendering="crispEdges" role="img" aria-label="Código QR de la tarjeta"><rect x="-2" y="-2" width="' + (n + 4) + '" height="' + (n + 4) + '" fill="#fff"/><path d="' + d + '" fill="#1D1D1F"/></svg>';
+}
+
+/* ---------- Navegación ---------- */
+var cur = null;      // cliente abierto en caja
+var scanner = null;
+function setNav(v) {
+  var key = v === 'tarjeta' ? 'registro' : v;
+  document.querySelectorAll('nav a').forEach(function (a) {
+    a.classList.toggle('on', a.dataset.nav === key);
+    if (a.dataset.nav === key) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+}
+function route() {
+  stopScan();
+  applyTheme();
+  var h = location.hash.replace(/^#\/?/, '') || 'registro';
+  var p = h.split('/');
+  setNav(p[0]);
+  window.scrollTo(0, 0);
+  if (p[0] === 'tarjeta') return vTarjeta(p[1]);
+  if (p[0] === 'caja') return gate(vCaja);
+  if (p[0] === 'panel') return gate(vPanel);
+  return vRegistro();
+}
+function gate(view) {
+  if (sessionStorage.getItem('unlock') === '1') return view();
+  app.innerHTML =
+    '<h1>Acceso del personal</h1><p class="lead">Ingresa el PIN para abrir esta sección.</p>' +
+    '<form data-f="pin" class="card stack" style="max-width:360px"><div class="field"><label for="pin">PIN</label>' +
+    '<input id="pin" type="password" inputmode="numeric" autocomplete="off"></div><div class="err-t" id="pinErr"></div>' +
+    '<button class="btn">Entrar</button></form>';
+  gate.next = view;
+}
+
+/* ---------- Vista: registro ---------- */
+function vRegistro() {
+  var c = S.config;
+  app.innerHTML =
+    '<h1>Crea tu tarjeta</h1><p class="lead">Al completar ' + c.meta + ' compras: ' + esc(c.premio) + '.</p>' +
+    '<form data-f="registro" class="card stack" novalidate>' +
+    '<div class="field"><label for="nombre">Nombre</label><input id="nombre" autocomplete="name"></div>' +
+    '<div class="field"><label for="telefono">Teléfono</label><input id="telefono" type="tel" autocomplete="tel" inputmode="tel"></div>' +
+    '<div class="field"><label for="correo">Correo electrónico (opcional)</label><input id="correo" type="email" autocomplete="email"></div>' +
+    '<div class="field"><label for="cumple">Cumpleaños (opcional, día/mes)</label><input id="cumple" placeholder="Ej. 14/03" inputmode="numeric"></div>' +
+    '<div class="check"><input id="consent" type="checkbox"><label for="consent">' + esc(c.aviso) + '</label></div>' +
+    '<div class="err-t" id="regErr" role="alert"></div>' +
+    '<button class="btn">Crear mi tarjeta</button></form>' +
+    '<form data-f="recuperar" class="card stack mt"><h2>¿Ya tienes tarjeta?</h2>' +
+    '<div class="field"><label for="rtel">Teléfono o código</label><input id="rtel" autocomplete="off"></div>' +
+    '<div class="err-t" id="recErr" role="alert"></div><button class="btn sec">Ver mi tarjeta</button></form>';
+}
+
+/* ---------- Vista: tarjeta ---------- */
+function passHtml(c) {
+  var m = S.config.meta, st = '';
+  for (var i = 1; i <= m; i++) {
+    var on = i <= c.compras, gift = i === m;
+    st += '<div class="stamp ' + (on ? 'on' : gift ? 'gift' : 'off') + '">' + (on ? CHECK : gift ? GIFT : i) + '</div>';
+  }
+  var listo = c.compras >= m;
+  return '<div class="card pass">' +
+    '<div class="pass-h"><div class="brand"><span class="logo">' + esc(iniciales(S.config.negocio)) + '</span>' + esc(S.config.negocio) + '</div>' +
+    '<div style="text-align:right"><div class="eyebrow">Hola</div><b style="font-size:14px">' + esc(c.nombre) + '</b></div></div>' +
+    '<div class="stamps">' + st + '</div>' +
+    '<div class="pass-f"><div><div class="eyebrow">Compras</div><div class="big">' + c.compras + ' de ' + m + '</div></div>' +
+    '<div style="text-align:right"><div class="eyebrow">Premio</div><div style="font-size:18px;font-weight:600;letter-spacing:-.3px">' + esc(S.config.premio) + '</div></div></div>' +
+    (listo ? '<div class="pill ok" style="align-self:flex-start">Premio disponible. Mostrar en caja</div>' : '') +
+    (c.bloqueada ? '<div class="pill err" style="align-self:flex-start">Tarjeta bloqueada</div>' : '') +
+    '<div class="qr">' + qrSvg(c.id) + '<div class="code">' + esc(c.id) + '</div></div>' +
+    '<div class="small muted" style="text-align:center">' + (vencida(c) ? 'Vencida el ' : 'Válida hasta el ') + fmt(vence(c).toISOString()) + '</div></div>';
+}
+function vTarjeta(id) {
+  var c = byId(String(id || '').toUpperCase());
+  if (!c) {
+    app.innerHTML = '<h1>Tarjeta no encontrada</h1><p class="lead">Esta tarjeta no existe en este dispositivo. En esta versión de prueba los datos se guardan solo en el navegador donde se creó.</p><a class="btn" href="#/registro">Crear una tarjeta</a>';
+    return;
+  }
+  app.innerHTML = passHtml(c) +
+    '<div class="stack mt" style="max-width:360px;margin-left:auto;margin-right:auto">' +
+    '<p class="muted small" style="line-height:1.5">Mostrar este QR en caja para sumar cada compra. Para tenerla a la mano: en el navegador, Compartir y luego Agregar a pantalla de inicio.</p>' +
+    '<button class="btn sec" data-a="copiar" data-id="' + esc(c.id) + '">Copiar enlace de mi tarjeta</button></div>';
+}
+
+/* ---------- Vista: caja ---------- */
+function vCaja() {
+  app.innerHTML =
+    '<h1>Caja</h1><p class="lead">Escanear el QR del cliente, o escribir su código o teléfono.</p>' +
+    '<div class="card stack"><div class="field"><label for="cajero">Cajero</label><input id="cajero" autocomplete="off" value="' + esc(sessionStorage.getItem('cajero') || '') + '"></div>' +
+    '<form data-f="buscar" class="row"><input id="q" placeholder="Código de 8 caracteres o teléfono" autocomplete="off" aria-label="Código o teléfono" style="flex:3 1 220px">' +
+    '<button class="btn" style="flex:1 1 120px">Buscar</button></form>' +
+    '<button class="btn sec" type="button" data-a="scan">Escanear QR con la cámara</button><div id="reader"></div></div>' +
+    '<div id="res" class="mt"></div>';
+  var pre = sessionStorage.getItem('preq');
+  if (pre) { sessionStorage.removeItem('preq'); cur = byId(pre); }
+  showRes();
+}
+function showRes(msg, bad) {
+  var box = $('#res');
+  if (!box) return;
+  if (!cur) { box.innerHTML = msg ? '<div class="card"><p class="' + (bad ? 'err-t' : 'muted') + '">' + esc(msg) + '</p></div>' : ''; return; }
+  var c = cur, m = S.config.meta, listo = c.compras >= m, bar = '';
+  for (var i = 1; i <= m; i++) bar += '<i class="' + (i <= c.compras ? 'on' : '') + '"></i>';
+  var hist = c.historial.slice(-5).reverse().map(function (h) {
+    var tx = h.t === 'compra' ? 'Compra' + (h.factura ? ' · factura ' + esc(h.factura) : '') : h.t === 'canje' ? 'Canje · ' + esc(h.nota) : esc(h.nota || 'Ajuste');
+    return '<div><span>' + tx + '</span><span class="muted small">' + fmt(h.f) + (h.cajero ? ' · ' + esc(h.cajero) : '') + '</span></div>';
+  }).join('');
+  box.innerHTML = '<div class="card stack">' +
+    (msg ? '<div class="pill ' + (bad ? 'err' : 'ok') + '" style="align-self:flex-start" role="alert">' + esc(msg) + '</div>' : '') +
+    '<div class="pass-h"><div><div class="eyebrow">Cliente encontrado</div><div style="font-size:18px;font-weight:600;letter-spacing:-.3px">' + esc(c.nombre) + '</div>' +
+    '<div class="muted small">' + esc(c.telefono) + ' · ' + esc(c.id) + '</div></div><span class="pill acc">' + c.compras + ' de ' + m + '</span></div>' +
+    '<div class="bar">' + bar + '</div>' +
+    (c.bloqueada ? '<div class="pill err" style="align-self:flex-start">Tarjeta bloqueada</div>' : '') +
+    (vencida(c) ? '<div class="pill err" style="align-self:flex-start">Tarjeta vencida: al sumar se reinicia el avance</div>' : '') +
+    '<div class="field"><label for="factura">Número de factura (opcional)</label><input id="factura" inputmode="numeric" placeholder="Ej. 45678" autocomplete="off"></div>' +
+    '<div class="row">' +
+    (listo ? '<button class="btn" data-a="canje">Canjear ' + esc(S.config.premio) + '</button>' : '<button class="btn" data-a="compra">Confirmar compra</button>') +
+    '<button class="btn sec" data-a="bloq">' + (c.bloqueada ? 'Desbloquear' : 'Bloquear tarjeta') + '</button></div>' +
+    (hist ? '<details><summary>Últimos movimientos</summary><div class="list mt">' + hist + '</div></details>' : '') + '</div>';
+}
+function startScan() {
+  if (typeof window.Html5Qrcode !== 'function') { toast('No cargó el escáner. Revisa la conexión'); return; }
+  stopScan();
+  scanner = new window.Html5Qrcode('reader');
+  scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: 220 }, function (txt) {
+    stopScan();
+    cur = find(txt);
+    showRes(cur ? '' : 'Código no encontrado', !cur);
+  }, function () {}).catch(function () { toast('No se pudo abrir la cámara'); scanner = null; });
+}
+function stopScan() {
+  if (!scanner) return;
+  var s = scanner;
+  scanner = null;
+  try { s.stop().then(function () { s.clear(); }).catch(function () {}); } catch (e) {}
+}
+
+/* ---------- Vista: panel ---------- */
+function wa(c, texto) { return 'https://wa.me/' + waPhone(c.telefono) + '?text=' + encodeURIComponent(texto); }
+function segmento(titulo, nota, lista, msgFn) {
+  var rows = lista.slice(0, 30).map(function (c) {
+    return '<div><span>' + esc(c.nombre) + '<span class="muted small"> · ' + esc(c.telefono) + '</span></span>' +
+      '<a class="btn small sec" target="_blank" rel="noopener" href="' + wa(c, msgFn(c)) + '">WhatsApp</a></div>';
+  }).join('');
+  return '<div class="card"><h2>' + titulo + ' <span class="pill">' + lista.length + '</span></h2><p class="muted small" style="margin-bottom:8px">' + nota + '</p>' +
+    (rows ? '<div class="list">' + rows + '</div>' : '<p class="muted small">Sin clientes en este grupo.</p>') + '</div>';
+}
+function tablaClientes(q) {
+  q = String(q || '').toLowerCase();
+  var rows = S.clientes.filter(function (c) {
+    return !q || c.nombre.toLowerCase().indexOf(q) >= 0 || digits(c.telefono).indexOf(digits(q) || '#') >= 0 || c.id.toLowerCase().indexOf(q) >= 0;
+  }).sort(function (a, b) { return new Date(actividad(b)) - new Date(actividad(a)); }).map(function (c) {
+    return '<tr><td><b>' + esc(c.nombre) + '</b><small>' + esc(c.telefono) + ' · ' + esc(c.id) + '</small></td>' +
+      '<td>' + c.compras + '/' + S.config.meta + '</td><td>' + fmt(ultima(c)) + '</td><td>' + c.canjes + '</td>' +
+      '<td>' + (c.bloqueada ? '<span class="pill err">Bloqueada</span>' : c.compras >= S.config.meta ? '<span class="pill ok">Premio</span>' : '<span class="pill">Activa</span>') + '</td>' +
+      '<td><button class="btn small sec" data-a="abrir" data-id="' + esc(c.id) + '">Abrir en caja</button></td></tr>';
+  }).join('');
+  return rows || '<tr><td colspan="6" class="muted">Sin resultados.</td></tr>';
+}
+function vPanel() {
+  var cfg = S.config, n = new Date(), mes = n.getMonth() + 1, hace30 = new Date(n.getTime() - 30 * 864e5);
+  var comprasMes = 0, canjes = 0;
+  S.clientes.forEach(function (c) {
+    c.canjes && (canjes += c.canjes);
+    c.historial.forEach(function (h) {
+      var d = new Date(h.f);
+      if (h.t === 'compra' && d.getMonth() + 1 === mes && d.getFullYear() === n.getFullYear()) comprasMes++;
+    });
+  });
+  var inactivos = S.clientes.filter(function (c) { return !c.bloqueada && new Date(actividad(c)) < hace30; });
+  var cumples = S.clientes.filter(function (c) { return c.cumple && Number(c.cumple.slice(3, 5)) === mes; });
+  var cerca = S.clientes.filter(function (c) { return !c.bloqueada && c.compras === cfg.meta - 1; });
+  app.innerHTML =
+    '<h1>Panel</h1><p class="lead">Modo de prueba: los datos viven en este navegador. Para usar varios dispositivos hace falta una base de datos en la nube.</p>' +
+    '<div class="kpis">' +
+    '<div class="card kpi"><strong>' + S.clientes.length + '</strong><span>Clientes con tarjeta</span></div>' +
+    '<div class="card kpi"><strong>' + comprasMes + '</strong><span>Compras este mes</span></div>' +
+    '<div class="card kpi"><strong>' + canjes + '</strong><span>Premios canjeados</span></div>' +
+    '<div class="card kpi"><strong>' + inactivos.length + '</strong><span>Sin comprar hace 30 días</span></div></div>' +
+    '<h2>Promociones por cliente</h2><div class="grid2">' +
+    segmento('Sin comprar hace 30 días', 'Mensaje para que regresen.', inactivos, function (c) {
+      return 'Hola ' + c.nombre + ', en ' + cfg.negocio + ' te extrañamos. Pasa esta semana y suma tu siguiente sello: te faltan ' + (cfg.meta - c.compras) + ' para ' + cfg.premio + '.';
+    }) +
+    segmento('Cumpleaños este mes', 'Saludo con un detalle.', cumples, function (c) {
+      return 'Hola ' + c.nombre + ', feliz cumpleaños de parte de ' + cfg.negocio + '. Pasa a vernos este mes y te tenemos un detalle.';
+    }) +
+    segmento('A una compra del premio', 'Recordatorio que empuja a volver.', cerca, function (c) {
+      return 'Hola ' + c.nombre + ', te falta 1 compra para tu ' + cfg.premio + ' en ' + cfg.negocio + '.';
+    }) + '</div>' +
+    '<h2 class="mt">Clientes</h2><div class="card stack"><input id="bq" placeholder="Buscar por nombre, teléfono o código" aria-label="Buscar cliente">' +
+    '<div class="scroll"><table class="tbl"><thead><tr><th>Cliente</th><th>Avance</th><th>Última compra</th><th>Canjes</th><th>Estado</th><th></th></tr></thead><tbody id="tb">' + tablaClientes('') + '</tbody></table></div></div>' +
+    '<h2 class="mt">Respaldo</h2><div class="card stack"><div class="row">' +
+    '<button class="btn sec" data-a="csv">Exportar clientes (CSV)</button><button class="btn sec" data-a="json">Descargar respaldo (JSON)</button>' +
+    '<label class="btn sec" style="cursor:pointer">Restaurar respaldo<input id="imp" type="file" accept="application/json" hidden></label></div></div>' +
+    '<h2 class="mt">Ajustes</h2><form data-f="ajustes" class="card stack" novalidate>' +
+    '<div class="row"><div class="field"><label for="a-neg">Nombre del negocio</label><input id="a-neg" value="' + esc(cfg.negocio) + '"></div>' +
+    '<div class="field"><label for="a-col">Color de acento</label><input id="a-col" type="color" value="' + esc(cfg.acento) + '"></div></div>' +
+    '<div class="row"><div class="field"><label for="a-meta">Compras para el premio</label><input id="a-meta" type="number" min="2" max="12" value="' + cfg.meta + '"></div>' +
+    '<div class="field"><label for="a-pre">Premio</label><input id="a-pre" value="' + esc(cfg.premio) + '"></div></div>' +
+    '<div class="row"><div class="field"><label for="a-mes">Vigencia (meses desde la última compra)</label><input id="a-mes" type="number" min="1" max="36" value="' + cfg.meses + '"></div>' +
+    '<div class="field"><label for="a-pin">PIN del personal</label><input id="a-pin" value="' + esc(cfg.pin) + '" inputmode="numeric"></div></div>' +
+    '<div class="field"><label for="a-av">Texto de consentimiento</label><input id="a-av" value="' + esc(cfg.aviso) + '"></div>' +
+    '<div class="err-t" id="ajErr" role="alert"></div><button class="btn">Guardar ajustes</button>' +
+    '<p class="muted small" style="line-height:1.5">El PIN solo evita accesos casuales: está guardado en el navegador y no es seguridad real. Cambiar la cantidad de compras no modifica el avance de tarjetas ya iniciadas.</p>' +
+    '<details><summary>Datos de ejemplo para una demostración</summary><div class="row mt"><button type="button" class="btn sec" data-a="demo">Cargar clientes de ejemplo</button><button type="button" class="btn sec" data-a="borrar">Borrar todos los clientes</button></div></details></form>';
+}
+function csvEsc(v) { v = String(v == null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+function exportCsv() {
+  var h = ['nombre', 'telefono', 'correo', 'cumple', 'compras_en_tarjeta', 'canjes', 'ultima_compra', 'creado'];
+  var rows = S.clientes.map(function (c) {
+    return [c.nombre, c.telefono, c.correo, c.cumple, c.compras, c.canjes, ultima(c) || '', c.creado].map(csvEsc).join(',');
+  });
+  download('clientes.csv', '﻿' + [h.join(',')].concat(rows).join('\n'), 'text/csv;charset=utf-8');
+}
+function seedDemo() {
+  var nombres = ['Ana López', 'Carlos Pérez', 'María Gómez', 'Luis Ramírez', 'Sofía Castillo', 'Diego Morales', 'Lucía Hernández', 'Pedro Cruz', 'Valeria Díaz', 'Jorge Ortiz', 'Camila Reyes', 'Andrés Flores'];
+  nombres.forEach(function (nm, i) {
+    var dias = [2, 5, 9, 14, 20, 35, 40, 48, 3, 60, 7, 12][i];
+    var compras = [2, 4, 1, 3, 4, 2, 1, 3, 0, 2, 4, 1][i];
+    var c = { id: newId(), nombre: nm, telefono: '0000' + String(1000 + i), correo: '', cumple: i % 4 === 0 ? '15-' + String(new Date().getMonth() + 1).padStart(2, '0') : '',
+      consentimiento: { fecha: now(), texto: S.config.aviso }, creado: new Date(Date.now() - (dias + 20) * 864e5).toISOString(),
+      bloqueada: false, compras: compras, canjes: i % 5 === 0 ? 1 : 0, historial: [] };
+    for (var k = 0; k < compras; k++) {
+      c.historial.push({ t: 'compra', f: new Date(Date.now() - (dias + k * 6) * 864e5).toISOString(), factura: 'DEMO-' + i + '-' + k, cajero: 'Demo' });
+    }
+    c.historial.sort(function (a, b) { return new Date(a.f) - new Date(b.f); });
+    S.clientes.push(c);
+  });
+  save();
+}
+
+/* ---------- Eventos ---------- */
+var actions = {
+  copiar: function (b) {
+    var url = location.href.split('#')[0] + '#/tarjeta/' + b.dataset.id;
+    if (navigator.clipboard) navigator.clipboard.writeText(url).then(function () { toast('Enlace copiado'); }, function () { toast(url); });
+    else toast(url);
+  },
+  scan: function () { startScan(); },
+  compra: function () {
+    if (!cur) return;
+    var r = comprar(cur, ($('#factura') || {}).value, sessionStorage.getItem('cajero') || '');
+    showRes(r.msg, !r.ok);
+  },
+  canje: function () {
+    if (!cur) return;
+    var r = canjear(cur, sessionStorage.getItem('cajero') || '');
+    showRes(r.msg, !r.ok);
+  },
+  bloq: function () {
+    if (!cur) return;
+    cur.bloqueada = !cur.bloqueada;
+    cur.historial.push({ t: 'ajuste', f: now(), nota: cur.bloqueada ? 'Tarjeta bloqueada' : 'Tarjeta desbloqueada', cajero: sessionStorage.getItem('cajero') || '' });
+    save();
+    showRes(cur.bloqueada ? 'Tarjeta bloqueada' : 'Tarjeta desbloqueada', false);
+  },
+  abrir: function (b) { sessionStorage.setItem('preq', b.dataset.id); location.hash = '#/caja'; },
+  csv: exportCsv,
+  json: function () { download('respaldo-lealtad.json', JSON.stringify(S, null, 2), 'application/json'); },
+  demo: function () { seedDemo(); toast('Clientes de ejemplo cargados'); vPanel(); },
+  borrar: function () {
+    if (confirm('¿Borrar todos los clientes de este navegador? No se puede deshacer.')) { S.clientes = []; save(); cur = null; vPanel(); }
+  }
+};
+app.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-a]');
+  if (b && actions[b.dataset.a]) actions[b.dataset.a](b, e);
+});
+app.addEventListener('input', function (e) {
+  if (e.target.id === 'cajero') sessionStorage.setItem('cajero', e.target.value.trim());
+  if (e.target.id === 'bq') $('#tb').innerHTML = tablaClientes(e.target.value);
+});
+app.addEventListener('change', function (e) {
+  if (e.target.id !== 'imp' || !e.target.files[0]) return;
+  var rd = new FileReader();
+  rd.onload = function () {
+    try {
+      var r = JSON.parse(rd.result);
+      if (!r || !r.config || !Array.isArray(r.clientes)) throw new Error('formato');
+      if (!confirm('Esto reemplaza los datos actuales de este navegador. ¿Continuar?')) return;
+      S = { config: Object.assign({}, DEF.config, r.config), clientes: r.clientes };
+      save(); applyTheme(); vPanel(); toast('Respaldo restaurado');
+    } catch (err) { toast('El archivo no es un respaldo válido'); }
+  };
+  rd.readAsText(e.target.files[0]);
+});
+app.addEventListener('submit', function (e) {
+  var f = e.target.closest('form[data-f]');
+  if (!f) return;
+  e.preventDefault();
+  var k = f.dataset.f;
+  if (k === 'pin') {
+    if ($('#pin').value === S.config.pin) { sessionStorage.setItem('unlock', '1'); (gate.next || vCaja)(); }
+    else $('#pinErr').textContent = 'PIN incorrecto';
+  } else if (k === 'registro') {
+    var nombre = $('#nombre').value.trim(), tel = $('#telefono').value.trim(), cu = $('#cumple').value.trim(), err = $('#regErr');
+    if (!nombre) { err.textContent = 'Falta el nombre'; return; }
+    if (digits(tel).length < 8) { err.textContent = 'Escribe un teléfono de 8 dígitos'; return; }
+    var cumple = '';
+    if (cu) {
+      var m = cu.match(/^(\d{1,2})\s*[\/\-]\s*(\d{1,2})$/);
+      if (!m || Number(m[1]) < 1 || Number(m[1]) > 31 || Number(m[2]) < 1 || Number(m[2]) > 12) { err.textContent = 'Cumpleaños: usa día/mes, por ejemplo 14/03'; return; }
+      cumple = ('0' + m[1]).slice(-2) + '-' + ('0' + m[2]).slice(-2);
+    }
+    if (!$('#consent').checked) { err.textContent = 'Hace falta aceptar el aviso de privacidad'; return; }
+    var ex = find(tel);
+    if (ex) { toast('Ese teléfono ya tiene tarjeta'); location.hash = '#/tarjeta/' + ex.id; return; }
+    var c = { id: newId(), nombre: nombre, telefono: tel, correo: $('#correo').value.trim(), cumple: cumple,
+      consentimiento: { fecha: now(), texto: S.config.aviso }, creado: now(), bloqueada: false, compras: 0, canjes: 0, historial: [] };
+    S.clientes.push(c); save();
+    location.hash = '#/tarjeta/' + c.id;
+  } else if (k === 'recuperar') {
+    var r = find($('#rtel').value);
+    if (r) location.hash = '#/tarjeta/' + r.id; else $('#recErr').textContent = 'No se encontró en este dispositivo';
+  } else if (k === 'buscar') {
+    stopScan();
+    cur = find($('#q').value);
+    showRes(cur ? '' : 'No se encontró ese cliente', !cur);
+  } else if (k === 'ajustes') {
+    var meta = Number($('#a-meta').value), meses = Number($('#a-mes').value), ae = $('#ajErr');
+    if (!$('#a-neg').value.trim()) { ae.textContent = 'Falta el nombre del negocio'; return; }
+    if (!(meta >= 2 && meta <= 12)) { ae.textContent = 'Las compras para el premio deben ser de 2 a 12'; return; }
+    if (!(meses >= 1 && meses <= 36)) { ae.textContent = 'La vigencia debe ser de 1 a 36 meses'; return; }
+    if (!$('#a-pin').value.trim()) { ae.textContent = 'Falta el PIN'; return; }
+    S.config = { negocio: $('#a-neg').value.trim(), acento: $('#a-col').value, meta: meta, premio: $('#a-pre').value.trim() || DEF.config.premio,
+      meses: meses, pin: $('#a-pin').value.trim(), aviso: $('#a-av').value.trim() || DEF.config.aviso };
+    save(); applyTheme(); toast('Ajustes guardados'); vPanel();
+  }
+});
+addEventListener('hashchange', route);
+route();
+});
+</script>
+</body>
+</html>
