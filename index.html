@@ -132,7 +132,7 @@ var DEF = {
     modo: 'sellos', minimo: 0,
     pts: { gasto: 1, puntos: 1, valor: 0.05, premios: [{ n: 'Q25 de descuento', pts: 500 }, { n: 'Un diseño de uñas gratis', pts: 1500 }] },
     portal: {
-      descripcion: '', horario: '', direccion: '', whatsapp: '', instagram: '',
+      descripcion: '', horario: '', direccion: '', whatsapp: '', instagram: '', facebook: '', tiktok: '', web: '', waze: '',
       condiciones: 'Cada compra con factura suma a la tarjeta, en sellos o en puntos según el programa.\nEl avance vence 12 meses después de la última compra. Los premios de sellos ya ganados se conservan.\nEl premio no se cambia por efectivo ni se combina con otras promociones.\nMostrar el código QR en caja antes de pagar.\nSi se pierde la tarjeta, avisar en tienda para bloquearla.',
       premios: []
     },
@@ -536,6 +536,25 @@ function vTarjeta(id) {
 }
 
 /* ---------- Vista: portal del cliente ---------- */
+var RX_WAZE = /(^|\.)waze\.com$|(^|\.)waze\.page\.link$/i, RX_MAPS = /(^|\.)google\.com$|(^|\.)goo\.gl$/i, RX_ANY = /\./;
+function urlOk(u, rx) {
+  u = String(u || '').trim(); if (!u) return '';
+  try {
+    var x = new URL(/^https?:\/\//i.test(u) ? u : 'https://' + u);
+    return (x.protocol === 'https:' || x.protocol === 'http:') && rx.test(x.hostname) ? x.href : '';
+  } catch (e) { return ''; }
+}
+function redUrl(v, base, rx) {
+  v = String(v || '').trim(); if (!v) return '';
+  if (/[\/.]/.test(v) && /\//.test(v)) return urlOk(v, rx);
+  var u = v.replace(/^@/, '').replace(/[^\w.-]/g, '');
+  return u ? base + u : '';
+}
+function wazeUrl(P) {
+  var own = urlOk(P.waze, new RegExp(RX_WAZE.source + '|' + RX_MAPS.source, 'i'));
+  if (own) return own;
+  return P.direccion ? 'https://waze.com/ul?q=' + encodeURIComponent(P.direccion) + '&navigate=yes' : '';
+}
 function lineas(t) { return String(t || '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean); }
 function ul(arr) { return '<ul style="padding-left:18px;display:flex;flex-direction:column;gap:6px;line-height:1.5;font-size:14px">' + arr.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'; }
 function sec(t, body) { return '<div class="card stack"><h2 style="margin:0">' + t + '</h2>' + body + '</div>'; }
@@ -579,14 +598,17 @@ function vPortal(id) {
   else h += sec('Cómo funciona', ul(['Cada compra suma un sello a tu tarjeta.', 'Al completar ' + m + ' compras ganas: ' + cfg.premio + '.', 'Puedes canjear el premio cuando quieras o seguir sumando: los premios se acumulan.']));
   var cond = lineas(P.condiciones);
   if (cond.length) h += sec('Condiciones', ul(cond));
-  var info = '', btns = '';
+  var info = '', btns = '', wz = wazeUrl(P), isMaps = /google|goo\.gl/i.test(wz) && !/waze/i.test(wz);
   if (P.descripcion) info += '<p style="font-size:14px;line-height:1.5">' + esc(P.descripcion) + '</p>';
   if (P.horario) info += '<div><div class="eyebrow">Horario</div><div style="font-size:14px;line-height:1.5;white-space:pre-line">' + esc(P.horario) + '</div></div>';
-  if (P.direccion) info += '<div><div class="eyebrow">Dirección</div><div style="font-size:14px;line-height:1.5">' + esc(P.direccion) + '</div></div>';
-  if (digits(P.whatsapp).length >= 8) btns += '<a class="btn small" target="_blank" rel="noopener" href="https://wa.me/' + waPhone(P.whatsapp) + '">WhatsApp</a>';
-  var ig = String(P.instagram || '').replace(/^.*instagram\.com\//i, '').replace(/[^\w.]/g, '');
-  if (ig) btns += '<a class="btn small sec" target="_blank" rel="noopener" href="https://instagram.com/' + ig + '">@' + esc(ig) + '</a>';
-  if (P.direccion) btns += '<a class="btn small sec" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(P.direccion) + '">Cómo llegar</a>';
+  if (P.direccion) info += '<div><div class="eyebrow">Dirección</div>' + (wz ? '<a href="' + esc(wz) + '" target="_blank" rel="noopener" style="font-size:14px;line-height:1.5">' + esc(P.direccion) + '</a>' : '<div style="font-size:14px;line-height:1.5">' + esc(P.direccion) + '</div>') + '</div>';
+  function lb(href, txt, prim) { return href ? '<a class="btn small' + (prim ? '' : ' sec') + '" target="_blank" rel="noopener" href="' + esc(href) + '">' + txt + '</a>' : ''; }
+  if (wz) btns += lb(wz, isMaps ? 'Cómo llegar (Maps)' : 'Cómo llegar (Waze)', true);
+  if (digits(P.whatsapp).length >= 8) btns += lb('https://wa.me/' + waPhone(P.whatsapp), 'WhatsApp', false);
+  btns += lb(redUrl(P.instagram, 'https://instagram.com/', /(^|\.)instagram\.com$/i), 'Instagram', false);
+  btns += lb(redUrl(P.facebook, 'https://facebook.com/', /(^|\.)(facebook\.com|fb\.com|fb\.me)$/i), 'Facebook', false);
+  btns += lb(redUrl(P.tiktok, 'https://www.tiktok.com/@', /(^|\.)tiktok\.com$/i), 'TikTok', false);
+  btns += lb(urlOk(P.web, RX_ANY), 'Sitio web', false);
   if (info || btns) h += sec('Sobre ' + esc(cfg.negocio), info + (btns ? '<div class="row">' + btns + '</div>' : ''));
   if (c) {
     var mov = c.historial.filter(function (x) { return x.t === 'compra' || x.t === 'canje'; }).slice(-8).reverse().map(function (x) {
@@ -764,6 +786,10 @@ function vPanel() {
     '<div class="field"><label for="pt-dir">Dirección</label><textarea id="pt-dir" style="min-height:70px" placeholder="Calle, zona, ciudad">' + esc(cfg.portal.direccion) + '</textarea></div></div>' +
     '<div class="row"><div class="field"><label for="pt-wa">WhatsApp de la tienda</label><input id="pt-wa" type="tel" inputmode="tel" value="' + esc(cfg.portal.whatsapp) + '"></div>' +
     '<div class="field"><label for="pt-ig">Instagram</label><input id="pt-ig" placeholder="@tutienda" value="' + esc(cfg.portal.instagram) + '"></div></div>' +
+    '<div class="field"><label for="pt-waze">Enlace de ubicación (Waze o Google Maps)</label><input id="pt-waze" inputmode="url" placeholder="https://waze.com/ul/..." value="' + esc(cfg.portal.waze) + '"><span class="muted small">En Waze: Compartir ubicación, copiar enlace y pegarlo aquí. Si queda vacío, se arma un enlace de Waze con la dirección.</span></div>' +
+    '<div class="row"><div class="field"><label for="pt-fb">Facebook</label><input id="pt-fb" placeholder="usuario o enlace" value="' + esc(cfg.portal.facebook) + '"></div>' +
+    '<div class="field"><label for="pt-tt">TikTok</label><input id="pt-tt" placeholder="@usuario" value="' + esc(cfg.portal.tiktok) + '"></div></div>' +
+    '<div class="field"><label for="pt-web">Sitio web</label><input id="pt-web" inputmode="url" placeholder="www.tutienda.com" value="' + esc(cfg.portal.web) + '"></div>' +
     '<div class="field"><label for="pt-pre">Otros premios (uno por línea: Nombre | detalle)</label><textarea id="pt-pre" placeholder="Regalo de cumpleaños | Un detalle en el mes de tu cumpleaños">' + esc((cfg.portal.premios || []).map(function (q) { return q.n + (q.d ? ' | ' + q.d : ''); }).join('\n')) + '</textarea></div>' +
     '<div class="field"><label for="pt-con">Condiciones (una por línea)</label><textarea id="pt-con" style="min-height:140px">' + esc(cfg.portal.condiciones) + '</textarea></div>' +
     '<button class="btn">Guardar portal</button> <a class="btn sec" href="#/portal">Ver cómo se ve</a></form>' +
@@ -1001,7 +1027,7 @@ app.addEventListener('submit', function (e) {
   } else if (k === 'portal') {
     S.config.portal = {
       descripcion: $('#pt-desc').value.trim(), horario: $('#pt-hor').value.trim(), direccion: $('#pt-dir').value.trim(),
-      whatsapp: $('#pt-wa').value.trim(), instagram: $('#pt-ig').value.trim(), condiciones: $('#pt-con').value.trim(),
+      whatsapp: $('#pt-wa').value.trim(), instagram: $('#pt-ig').value.trim(), facebook: $('#pt-fb').value.trim(), tiktok: $('#pt-tt').value.trim(), web: $('#pt-web').value.trim(), waze: $('#pt-waze').value.trim(), condiciones: $('#pt-con').value.trim(),
       premios: lineas($('#pt-pre').value).map(function (l) { var i = l.indexOf('|'); return i < 0 ? { n: l, d: '' } : { n: l.slice(0, i).trim(), d: l.slice(i + 1).trim() }; }).filter(function (q) { return q.n; })
     };
     save(); toast('Portal guardado');
