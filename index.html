@@ -140,7 +140,7 @@ var DEF = {
       { n: 'Inicial', desde: 0, b: '', mult: 1 }, { n: 'Bronce', desde: 5, b: '', mult: 1 },
       { n: 'Plata', desde: 15, b: '', mult: 1 }, { n: 'Oro', desde: 30, b: '', mult: 1 }] },
     pasos: {}, pasosOculto: false,
-    ref: { activo: true, puntos: 50, sellos: 1 },
+    ref: { activo: true, puntos: 50, sellos: 1, ig: false, igPuntos: 30, igSellos: 1, igDias: 30 },
     modo: 'sellos', minimo: 0,
     pts: { gasto: 1, puntos: 1, valor: 0.05, premios: [{ n: 'Q25 de descuento', pts: 500 }, { n: 'Un diseño de uñas gratis', pts: 1500 }] },
     portal: {
@@ -733,6 +733,8 @@ function vPortal(id) {
     X.ref = R && R.activo ? sec('Invita a tus amigos', '<p style="font-size:14px;line-height:1.5">Cuando un amigo se registre con tu enlace y haga su primera compra, ganas <b>' + (esP() ? (R.puntos || 0) + ' puntos' : (R.sellos || 1) + (Number(R.sellos || 1) === 1 ? ' sello' : ' sellos')) + '</b>.</p>' +
       '<div class="row"><a class="btn small" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent('Te invito a mi programa de recompensas en ' + S.config.negocio + ': ' + lnk) + '">Compartir por WhatsApp</a>' +
       '<button type="button" class="btn small sec" data-a="copiarref" data-l="' + esc(lnk) + '">Copiar enlace</button></div>') : '';
+    var ig = S.config.portal.instagram ? String(S.config.portal.instagram).replace(/^.*instagram\.com\//i, '').replace(/^@/, '').replace(/\/.*$/, '') : '';
+    X.igb = S.config.ref.ig ? sec('Gana por etiquetarnos', '<p style="font-size:14px;line-height:1.5">Etiqueta a <b>' + (ig ? '@' + esc(ig) : esc(S.config.negocio)) + '</b> en una historia o publicación y muéstralo en caja. Ganas <b>' + (esP() ? S.config.ref.igPuntos + ' puntos' : S.config.ref.igSellos + (Number(S.config.ref.igSellos) === 1 ? ' sello' : ' sellos')) + '</b>, una vez cada ' + S.config.ref.igDias + ' días.</p>') : '';
     X.mkt = sec('Preferencias', '<div class="list"><div><span><b>Promociones por WhatsApp</b><span class="muted small" style="display:block">' + (c.marketing === false ? 'No recibes promociones' : 'Recibes promociones y saludos de cumpleaños') + '</span></span><button type="button" class="btn small sec" data-a="mkt">' + (c.marketing === false ? 'Activar' : 'Desactivar') + '</button></div></div>');
     X.cuenta = X.mkt + sec('Mis datos', '<div class="list">' + dat.map(function (r) { return '<div><span class="muted small">' + r[0] + '</span><b style="font-size:14px">' + esc(r[1]) + '</b></div>'; }).join('') + '</div>' +
       '<p class="muted small" style="line-height:1.5">Para corregir un dato o eliminar tu cuenta, avisa en tienda' + (digits(P.whatsapp).length >= 8 ? ' o escribe por WhatsApp' : '') + '.</p>');
@@ -741,7 +743,7 @@ function vPortal(id) {
     h = h0 + X.resumen + X.vales + X.premios + X.niveles + X.como + X.cond + X.sobre + '</div><p class="mt"><a href="#/registro">Crear mi tarjeta</a></p>';
   } else {
     var T = ptabC === 'beneficios' || ptabC === 'cuenta' ? ptabC : 'inicio';
-    var body = T === 'inicio' ? X.resumen + X.ref + X.niveles
+    var body = T === 'inicio' ? X.resumen + X.ref + (X.igb || '') + X.niveles
       : T === 'beneficios' ? X.vales + X.premios + X.como
       : X.mov + X.cuenta + X.sobre + X.cond;
     var tabs = [['inicio', 'Inicio'], ['beneficios', 'Mis beneficios'], ['cuenta', 'Mi cuenta']].map(function (t) {
@@ -800,6 +802,7 @@ function showRes(msg, bad) {
     '<div class="field"><label for="factura">Número de factura (opcional)</label><input id="factura" inputmode="numeric" placeholder="Ej. 45678" autocomplete="off"></div>' +
     '<div class="stack" style="gap:10px">' +
     (!P && listo ? '<button class="btn" data-a="canje">Canjear un premio</button><button class="btn sec" data-a="compra">Sumar compra sin canjear</button>' : '<button class="btn" data-a="compra">Confirmar compra</button>') +
+    (S.config.ref.ig && !c.bloqueada ? '<button class="btn sec" data-a="bonoig">Bono por mención en Instagram</button>' : '') +
     '<button class="btn sec" data-a="bloq">' + (c.bloqueada ? 'Desbloquear' : 'Bloquear tarjeta') + '</button></div>' +
     canjePts +
     (hist ? '<details><summary>Últimos movimientos</summary><div class="list mt">' + hist + '</div></details>' : '') + '</div>';
@@ -921,10 +924,15 @@ function vPanel(tabActual) {
     '<div class="field"><label for="nv-lista">Niveles (uno por línea: Nombre | desde | beneficio | multiplicador de puntos)</label><textarea id="nv-lista" style="min-height:130px" placeholder="Oro | 30 | Regalo de cumpleaños | 1.5">' + esc(nivelesLista().map(function (x) { return [x.n, x.desde, x.b || '', x.mult || 1].join(' | '); }).join('\n')) + '</textarea>' +
     '<span class="muted small">"Desde" es la cantidad mínima en la medida elegida. El beneficio y el multiplicador son opcionales; el multiplicador solo aplica en modalidad de puntos (1 = normal, 1.5 = 50% más puntos). El primer nivel debe empezar en 0.</span></div>' +
     '<div class="err-t" id="nvErr" role="alert"></div><button class="btn">Guardar niveles</button></form>' +
-    '<h2 class="mt" id="s-ref">Invitar amigos</h2><form data-f="referidos" class="card stack" novalidate>' +
+    '<h2 class="mt" id="s-ref">Invitar amigos y bonos</h2><form data-f="referidos" class="card stack" novalidate>' +
     '<p class="muted small">Cada cliente recibe un enlace para invitar. Cuando el amigo hace su primera compra, quien lo invitó gana un bono.</p>' +
     '<div class="row"><div class="field"><label for="rf-act">Invitaciones</label><select id="rf-act"><option value="si"' + (cfg.ref.activo ? ' selected' : '') + '>Activadas</option><option value="no"' + (!cfg.ref.activo ? ' selected' : '') + '>Desactivadas</option></select></div>' +
     '<div class="field"><label for="rf-b">' + (esP() ? 'Puntos de bono' : 'Sellos de bono') + '</label><input id="rf-b" type="number" min="0" step="1" inputmode="numeric" value="' + (esP() ? cfg.ref.puntos : cfg.ref.sellos) + '"></div></div>' +
+    '<h3 style="margin:8px 0 0;font-size:16px">Bono por mención en Instagram</h3>' +
+    '<p class="muted small">El cliente te etiqueta en una historia o publicación y lo muestra en caja. El cajero revisa y toca el botón de bono. Instagram no permite verificarlo solo.</p>' +
+    '<div class="row"><div class="field"><label for="ig-act">Bono</label><select id="ig-act"><option value="no"' + (!cfg.ref.ig ? ' selected' : '') + '>Desactivado</option><option value="si"' + (cfg.ref.ig ? ' selected' : '') + '>Activado</option></select></div>' +
+    '<div class="field"><label for="ig-b">' + (esP() ? 'Puntos de bono' : 'Sellos de bono') + '</label><input id="ig-b" type="number" min="0" step="1" inputmode="numeric" value="' + (esP() ? cfg.ref.igPuntos : cfg.ref.igSellos) + '"></div>' +
+    '<div class="field"><label for="ig-d">Una vez cada (días)</label><input id="ig-d" type="number" min="1" step="1" inputmode="numeric" value="' + cfg.ref.igDias + '"></div></div>' +
     '<button class="btn">Guardar</button></form>';
   var pTienda =     '<h2 class="mt" id="s-portal">Portal del cliente</h2><form data-f="portal" class="card stack" novalidate>' +
     '<p class="muted small">Esto lo ve el cliente al entrar al portal desde su tarjeta. Lo que dejes vacío no se muestra.</p>' +
@@ -1084,6 +1092,16 @@ var actions = {
     var r = canjear(cur, sessionStorage.getItem('cajero') || '');
     showRes(r.msg, !r.ok);
   },
+  bonoig: function () {
+    if (!cur || cur.bloqueada) return;
+    var R = S.config.ref, dias = Math.max(1, Number(R.igDias) || 30), ult = null;
+    cur.historial.forEach(function (h) { if (h.ig) ult = h.f; });
+    if (ult && (Date.now() - new Date(ult).getTime()) < dias * 864e5) { showRes('Ya recibió el bono de Instagram hace menos de ' + dias + ' días', true); return; }
+    var cajero = sessionStorage.getItem('cajero') || '';
+    if (esP()) { var b = Math.max(0, Math.floor(Number(R.igPuntos) || 0)); if (!b) return; cur.puntos = pts(cur) + b; cur.historial.push({ t: 'ajuste', f: now(), nota: 'Bono por mención en Instagram: +' + b + ' puntos', puntos: b, ig: true, cajero: cajero }); }
+    else { var b2 = Math.max(0, Math.floor(Number(R.igSellos) || 0)); if (!b2) return; cur.compras += b2; cur.historial.push({ t: 'ajuste', f: now(), nota: 'Bono por mención en Instagram: +' + b2 + (b2 === 1 ? ' sello' : ' sellos'), ig: true, cajero: cajero }); }
+    save(); showRes('Bono de Instagram sumado', false);
+  },
   bloq: function () {
     if (!cur) return;
     cur.bloqueada = !cur.bloqueada;
@@ -1234,6 +1252,9 @@ app.addEventListener('submit', function (e) {
     var rb = Math.max(0, Math.floor(Number($('#rf-b').value) || 0));
     S.config.ref = Object.assign({}, S.config.ref, { activo: $('#rf-act').value === 'si' });
     S.config.ref[esP() ? 'puntos' : 'sellos'] = rb;
+    S.config.ref.ig = $('#ig-act').value === 'si';
+    S.config.ref[esP() ? 'igPuntos' : 'igSellos'] = Math.max(0, Math.floor(Number($('#ig-b').value) || 0));
+    S.config.ref.igDias = Math.max(1, Math.floor(Number($('#ig-d').value) || 30));
     save(); toast('Invitaciones guardadas');
   } else if (k === 'portalbuscar') {
     var pc = find($('#ptel').value);
