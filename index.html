@@ -44,9 +44,9 @@ input[type=date]{-webkit-appearance:none;appearance:none;min-height:48px;text-al
 .field{display:flex;flex-direction:column;gap:6px}
 .check{display:flex;gap:12px;align-items:flex-start}
 .check label{font-weight:400;color:var(--muted);line-height:1.5}
-.btn{height:50px;border-radius:999px;border:0;background:var(--accent);color:#fff;font:inherit;font-size:16px;font-weight:600;cursor:pointer;padding:0 20px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.btn{min-height:50px;padding-top:10px;padding-bottom:10px;line-height:1.25;text-align:center;height:auto;border-radius:999px;border:0;background:var(--accent);color:#fff;font:inherit;font-size:16px;font-weight:600;cursor:pointer;padding:0 20px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
 .btn.sec{background:var(--panel);color:var(--text);border:1px solid var(--line)}
-.btn.small{height:36px;font-size:13px;padding:0 14px;border-radius:999px}
+.btn.small{min-height:0;height:36px;font-size:13px;padding:0 14px;border-radius:999px}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .row{display:flex;gap:10px;flex-wrap:wrap}
@@ -179,6 +179,9 @@ function vence(c) {
   d.setMonth(d.getMonth() + Number(S.config.meses || 12));
   return d;
 }
+function prem(c) { return Math.floor(c.compras / S.config.meta); }
+function llenos(c) { var m = S.config.meta, r = c.compras % m; return r === 0 && c.compras > 0 ? m : r; }
+function premTxt(c) { var n = prem(c); return n === 1 ? 'Premio disponible' : n + ' premios disponibles'; }
 function vencida(c) { return c.compras > 0 && vence(c) < new Date(); }
 function find(q) {
   q = String(q || '').trim();
@@ -247,19 +250,19 @@ function comprar(c, factura, cajero) {
     if (dup) return { ok: false, msg: 'Esa factura ya se registró' };
   }
   if (vencida(c)) {
-    c.compras = 0;
-    c.historial.push({ t: 'ajuste', f: now(), nota: 'Tarjeta vencida, se reinició el avance', cajero: cajero });
+    c.compras = prem(c) * S.config.meta;
+    c.historial.push({ t: 'ajuste', f: now(), nota: 'Tarjeta vencida, se reinició el avance (los premios ya ganados se conservan)', cajero: cajero });
   }
-  if (c.compras >= S.config.meta) return { ok: false, msg: 'Hay un premio disponible: canjearlo antes de sumar' };
+  var antes = prem(c);
   c.compras++;
   c.historial.push({ t: 'compra', f: now(), factura: factura, cajero: cajero });
   save();
-  return { ok: true, msg: c.compras >= S.config.meta ? 'Compra sumada. Premio disponible' : 'Compra sumada' };
+  return { ok: true, msg: prem(c) > antes ? 'Compra sumada. Ganó un premio' : prem(c) > 0 ? 'Compra sumada. Tiene premio sin canjear' : 'Compra sumada' };
 }
 function canjear(c, cajero) {
   if (c.bloqueada) return { ok: false, msg: 'Tarjeta bloqueada' };
-  if (c.compras < S.config.meta) return { ok: false, msg: 'Aún no completa las compras' };
-  c.compras = 0;
+  if (prem(c) < 1) return { ok: false, msg: 'Aún no completa las compras' };
+  c.compras -= S.config.meta;
   c.canjes++;
   c.historial.push({ t: 'canje', f: now(), nota: S.config.premio, cajero: cajero });
   save();
@@ -322,13 +325,13 @@ function drawCard(c, cb, im) {
   for (var i = 0; i < m; i++) {
     var col = i % per, row = Math.floor(i / per), cx = 80 + R + col * (2 * R + gap), cy = 235 + R + row * (2 * R + gap);
     x.beginPath(); x.arc(cx, cy, R, 0, 7);
-    if (i < c.compras) { x.fillStyle = acc; x.fill(); x.fillStyle = '#fff'; x.font = '700 34px ' + SAN; x.textAlign = 'center'; x.fillText(S.config.sello === 'estrella' ? '★' : S.config.sello === 'check' ? '✓' : '♥', cx, cy + 2); }
+    if (i < llenos(c)) { x.fillStyle = acc; x.fill(); x.fillStyle = '#fff'; x.font = '700 34px ' + SAN; x.textAlign = 'center'; x.fillText(S.config.sello === 'estrella' ? '★' : S.config.sello === 'check' ? '✓' : '♥', cx, cy + 2); }
     else { x.setLineDash([8, 7]); x.lineWidth = 2.5; x.strokeStyle = i === m - 1 ? acc : '#B89A94'; x.stroke(); x.setLineDash([]);
       x.fillStyle = i === m - 1 ? acc : '#7A5F5B'; x.font = '500 30px ' + SER; x.textAlign = 'center'; x.fillText(i === m - 1 ? '✦' : String(i + 1), cx, cy + 2); }
   }
   var y = 235 + rows * (2 * R + gap) + 30;
   x.textAlign = 'left'; x.fillStyle = '#7A5F5B'; x.font = '500 18px ' + SAN; x.fillText('COMPRAS', 80, y);
-  x.fillStyle = '#3B2626'; x.font = '500 48px ' + SER; x.fillText(c.compras + ' de ' + m, 80, y + 52);
+  x.fillStyle = '#3B2626'; x.font = '500 48px ' + SER; x.fillText(llenos(c) + ' de ' + m, 80, y + 52);
   x.textAlign = 'right'; x.fillStyle = '#7A5F5B'; x.font = '500 18px ' + SAN; x.fillText('PREMIO', W - 80, y);
   x.fillStyle = '#3B2626'; x.font = '600 26px ' + SAN; x.fillText(S.config.premio.slice(0, 26), W - 80, y + 50);
   // QR
@@ -411,17 +414,17 @@ function vRegistro() {
 function passHtml(c) {
   var m = S.config.meta, st = '';
   for (var i = 1; i <= m; i++) {
-    var on = i <= c.compras, gift = i === m;
+    var on = i <= llenos(c), gift = i === m;
     st += '<div class="stamp ' + (on ? 'on' : gift ? 'gift' : 'off') + '">' + (on ? stampIcon() : gift ? GIFT : i) + '</div>';
   }
-  var listo = c.compras >= m;
+  var listo = prem(c) > 0;
   return '<div class="card pass">' +
     '<div class="pass-h"><div class="brand"><span class="' + logoCls() + '">' + logoInner() + '</span>' + esc(S.config.negocio) + '</div>' +
     '<div style="text-align:right"><div class="eyebrow">Hola</div><b style="font-size:14px">' + esc(c.nombre) + '</b></div></div>' +
     '<div class="stamps">' + st + '</div>' +
-    '<div class="pass-f"><div><div class="eyebrow">Compras</div><div class="big">' + c.compras + ' de ' + m + '</div></div>' +
+    '<div class="pass-f"><div><div class="eyebrow">Compras</div><div class="big">' + llenos(c) + ' de ' + m + '</div></div>' +
     '<div style="text-align:right"><div class="eyebrow">Premio</div><div style="font-size:18px;font-weight:600;letter-spacing:-.3px">' + esc(S.config.premio) + '</div></div></div>' +
-    (listo ? '<div class="pill ok" style="align-self:flex-start">Premio disponible. Mostrar en caja</div>' : '') +
+    (listo ? '<div class="pill ok" style="align-self:flex-start">' + premTxt(c) + '. Mostrar en caja</div>' : '') +
     (c.bloqueada ? '<div class="pill err" style="align-self:flex-start">Tarjeta bloqueada</div>' : '') +
     '<div class="qr">' + qrSvg(c.id) + '<div class="code">' + esc(c.id) + '</div></div>' +
     '<div class="small muted" style="text-align:center">' + (vencida(c) ? 'Vencida el ' : 'Válida hasta el ') + fmt(vence(c).toISOString()) + '</div></div>';
@@ -456,8 +459,8 @@ function showRes(msg, bad) {
   var box = $('#res');
   if (!box) return;
   if (!cur) { box.innerHTML = msg ? '<div class="card"><p class="' + (bad ? 'err-t' : 'muted') + '">' + esc(msg) + '</p></div>' : ''; return; }
-  var c = cur, m = S.config.meta, listo = c.compras >= m, bar = '';
-  for (var i = 1; i <= m; i++) bar += '<i class="' + (i <= c.compras ? 'on' : '') + '"></i>';
+  var c = cur, m = S.config.meta, listo = prem(c) > 0, bar = '';
+  for (var i = 1; i <= m; i++) bar += '<i class="' + (i <= llenos(c) ? 'on' : '') + '"></i>';
   var hist = c.historial.slice(-5).reverse().map(function (h) {
     var tx = h.t === 'compra' ? 'Compra' + (h.factura ? ' · factura ' + esc(h.factura) : '') : h.t === 'canje' ? 'Canje · ' + esc(h.nota) : esc(h.nota || 'Ajuste');
     return '<div><span>' + tx + '</span><span class="muted small">' + fmt(h.f) + (h.cajero ? ' · ' + esc(h.cajero) : '') + '</span></div>';
@@ -465,13 +468,14 @@ function showRes(msg, bad) {
   box.innerHTML = '<div class="card stack">' +
     (msg ? '<div class="pill ' + (bad ? 'err' : 'ok') + '" style="align-self:flex-start" role="alert">' + esc(msg) + '</div>' : '') +
     '<div class="pass-h"><div><div class="eyebrow">Cliente encontrado</div><div style="font-size:18px;font-weight:600;letter-spacing:-.3px">' + esc(c.nombre) + '</div>' +
-    '<div class="muted small">' + esc(c.telefono) + ' · ' + esc(c.id) + '</div></div><span class="pill acc">' + c.compras + ' de ' + m + '</span></div>' +
+    '<div class="muted small">' + esc(c.telefono) + ' · ' + esc(c.id) + '</div></div><span class="pill acc">' + llenos(c) + ' de ' + m + '</span></div>' +
     '<div class="bar">' + bar + '</div>' +
+    (listo ? '<div class="pill ok" style="align-self:flex-start">' + premTxt(c) + ': ' + esc(S.config.premio) + '</div>' : '') +
     (c.bloqueada ? '<div class="pill err" style="align-self:flex-start">Tarjeta bloqueada</div>' : '') +
     (vencida(c) ? '<div class="pill err" style="align-self:flex-start">Tarjeta vencida: al sumar se reinicia el avance</div>' : '') +
     '<div class="field"><label for="factura">Número de factura (opcional)</label><input id="factura" inputmode="numeric" placeholder="Ej. 45678" autocomplete="off"></div>' +
-    '<div class="row">' +
-    (listo ? '<button class="btn" data-a="canje">Canjear ' + esc(S.config.premio) + '</button>' : '<button class="btn" data-a="compra">Confirmar compra</button>') +
+    '<div class="stack" style="gap:10px">' +
+    (listo ? '<button class="btn" data-a="canje">Canjear un premio</button><button class="btn sec" data-a="compra">Sumar compra sin canjear</button>' : '<button class="btn" data-a="compra">Confirmar compra</button>') +
     '<button class="btn sec" data-a="bloq">' + (c.bloqueada ? 'Desbloquear' : 'Bloquear tarjeta') + '</button></div>' +
     (hist ? '<details><summary>Últimos movimientos</summary><div class="list mt">' + hist + '</div></details>' : '') + '</div>';
 }
@@ -494,7 +498,7 @@ function stopScan() {
 
 /* ---------- Vista: panel ---------- */
 function msg(tpl, c) {
-  var v = { nombre: c.nombre.split(' ')[0], negocio: S.config.negocio, faltan: Math.max(S.config.meta - c.compras, 0), premio: S.config.premio, compras: c.compras, meta: S.config.meta };
+  var v = { nombre: c.nombre.split(' ')[0], negocio: S.config.negocio, faltan: S.config.meta - (c.compras % S.config.meta), premio: S.config.premio, compras: llenos(c), meta: S.config.meta };
   return String(tpl || '').replace(/\{(\w+)\}/g, function (m, k) { return k in v ? v[k] : m; });
 }
 function listas() {
@@ -503,7 +507,7 @@ function listas() {
     todos: vivos,
     inactivos: vivos.filter(function (c) { return new Date(actividad(c)) < hace30; }),
     cumples: vivos.filter(function (c) { return c.cumple && Number(c.cumple.slice(3, 5)) === mes; }),
-    cerca: vivos.filter(function (c) { return c.compras === S.config.meta - 1; })
+    cerca: vivos.filter(function (c) { return c.compras % S.config.meta === S.config.meta - 1; })
   };
 }
 function filas(lista, textFn) {
@@ -524,8 +528,8 @@ function tablaClientes(q) {
     return !q || c.nombre.toLowerCase().indexOf(q) >= 0 || digits(c.telefono).indexOf(digits(q) || '#') >= 0 || c.id.toLowerCase().indexOf(q) >= 0;
   }).sort(function (a, b) { return new Date(actividad(b)) - new Date(actividad(a)); }).map(function (c) {
     return '<tr><td><b>' + esc(c.nombre) + '</b><small>' + esc(c.telefono) + ' · ' + esc(c.id) + '</small></td>' +
-      '<td>' + c.compras + '/' + S.config.meta + '</td><td>' + fmt(ultima(c)) + '</td><td>' + c.canjes + '</td>' +
-      '<td>' + (c.bloqueada ? '<span class="pill err">Bloqueada</span>' : c.compras >= S.config.meta ? '<span class="pill ok">Premio</span>' : '<span class="pill">Activa</span>') + '</td>' +
+      '<td>' + llenos(c) + '/' + S.config.meta + (prem(c) > 1 ? ' <span class="pill acc">+' + (prem(c) - 1) + '</span>' : '') + '</td><td>' + fmt(ultima(c)) + '</td><td>' + c.canjes + '</td>' +
+      '<td>' + (c.bloqueada ? '<span class="pill err">Bloqueada</span>' : prem(c) > 0 ? '<span class="pill ok">' + (prem(c) > 1 ? prem(c) + ' premios' : 'Premio') + '</span>' : '<span class="pill">Activa</span>') + '</td>' +
       '<td><button class="btn small sec" data-a="abrir" data-id="' + esc(c.id) + '">Abrir en caja</button></td></tr>';
   }).join('');
   return rows || '<tr><td colspan="6" class="muted">Sin resultados.</td></tr>';
