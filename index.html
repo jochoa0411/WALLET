@@ -36,6 +36,7 @@ h2{font-family:var(--serif);font-size:20px;font-weight:500;letter-spacing:-.2px;
 label{font-size:13px;font-weight:600}
 input,select{width:100%;height:48px;border-radius:14px;border:1px solid var(--field);padding:0 14px;font:inherit;font-size:16px;background:var(--panel);color:var(--text)}
 input[type=checkbox]{width:24px;height:24px;flex:none;accent-color:var(--accent)}
+textarea{width:100%;min-height:92px;border-radius:14px;border:1px solid var(--field);padding:12px 14px;font:inherit;font-size:16px;line-height:1.45;background:var(--panel);color:var(--text);resize:vertical}
 input[type=color]{padding:4px}
 input[type=date]{-webkit-appearance:none;appearance:none;min-height:48px;text-align:left;display:block}
 .field{display:flex;flex-direction:column;gap:6px}
@@ -45,7 +46,7 @@ input[type=date]{-webkit-appearance:none;appearance:none;min-height:48px;text-al
 .btn.sec{background:var(--panel);color:var(--text);border:1px solid var(--line)}
 .btn.small{height:36px;font-size:13px;padding:0 14px;border-radius:999px}
 .btn:disabled{opacity:.45;cursor:not-allowed}
-.btn:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .row{display:flex;gap:10px;flex-wrap:wrap}
 .row>*{flex:1;min-width:140px}
 .pill{font-size:12px;font-weight:500;padding:3px 10px;border-radius:999px;background:var(--soft);color:var(--muted);white-space:nowrap}
@@ -115,7 +116,12 @@ var KEY = 'lealtad.v1';
 var DEF = {
   config: {
     negocio: 'Nail Studio', acento: '#A8475F', meta: 5, premio: 'Un diseño de uñas gratis', meses: 12, pin: '1234',
-    aviso: 'Acepto el aviso de privacidad y que se use mi información para mi programa de recompensas y promociones.'
+    aviso: 'Acepto el aviso de privacidad y que se use mi información para mi programa de recompensas y promociones.',
+    plantillas: {
+      inactivos: 'Hola {nombre}, en {negocio} te extrañamos. Pasa esta semana y suma tu siguiente sello: te faltan {faltan} para {premio}.',
+      cumple: 'Hola {nombre}, feliz cumpleaños de parte de {negocio}. Pasa a vernos este mes y te tenemos un detalle.',
+      cerca: 'Hola {nombre}, te falta 1 compra para tu premio en {negocio}: {premio}.'
+    }
   },
   clientes: []
 };
@@ -124,7 +130,7 @@ function clone(o) { return JSON.parse(JSON.stringify(o)); }
 function load() {
   try {
     var r = JSON.parse(localStorage.getItem(KEY));
-    if (r && r.config && Array.isArray(r.clientes)) { r.config = Object.assign({}, DEF.config, r.config); return r; }
+    if (r && r.config && Array.isArray(r.clientes)) { r.config = Object.assign({}, DEF.config, r.config); r.config.plantillas = Object.assign({}, DEF.config.plantillas, r.config.plantillas); return r; }
   } catch (e) {}
   return clone(DEF);
 }
@@ -447,12 +453,28 @@ function stopScan() {
 }
 
 /* ---------- Vista: panel ---------- */
-function wa(c, texto) { return 'https://wa.me/' + waPhone(c.telefono) + '?text=' + encodeURIComponent(texto); }
-function segmento(titulo, nota, lista, msgFn) {
-  var rows = lista.slice(0, 30).map(function (c) {
+function msg(tpl, c) {
+  var v = { nombre: c.nombre.split(' ')[0], negocio: S.config.negocio, faltan: Math.max(S.config.meta - c.compras, 0), premio: S.config.premio, compras: c.compras, meta: S.config.meta };
+  return String(tpl || '').replace(/\{(\w+)\}/g, function (m, k) { return k in v ? v[k] : m; });
+}
+function listas() {
+  var n = new Date(), mes = n.getMonth() + 1, hace30 = new Date(n.getTime() - 30 * 864e5), vivos = S.clientes.filter(function (c) { return !c.bloqueada; });
+  return {
+    todos: vivos,
+    inactivos: vivos.filter(function (c) { return new Date(actividad(c)) < hace30; }),
+    cumples: vivos.filter(function (c) { return c.cumple && Number(c.cumple.slice(3, 5)) === mes; }),
+    cerca: vivos.filter(function (c) { return c.compras === S.config.meta - 1; })
+  };
+}
+function filas(lista, textFn) {
+  return lista.slice(0, 40).map(function (c) {
     return '<div><span>' + esc(c.nombre) + '<span class="muted small"> · ' + esc(c.telefono) + '</span></span>' +
-      '<a class="btn small sec" target="_blank" rel="noopener" href="' + wa(c, msgFn(c)) + '">WhatsApp</a></div>';
+      '<a class="btn small sec" target="_blank" rel="noopener" href="' + wa(c, textFn(c)) + '">WhatsApp</a></div>';
   }).join('');
+}
+function wa(c, texto) { return 'https://wa.me/' + waPhone(c.telefono) + '?text=' + encodeURIComponent(texto); }
+function segmento(titulo, nota, lista, tpl) {
+  var rows = filas(lista, function (c) { return msg(tpl, c); });
   return '<div class="card"><h2>' + titulo + ' <span class="pill">' + lista.length + '</span></h2><p class="muted small" style="margin-bottom:8px">' + nota + '</p>' +
     (rows ? '<div class="list">' + rows + '</div>' : '<p class="muted small">Sin clientes en este grupo.</p>') + '</div>';
 }
@@ -478,9 +500,7 @@ function vPanel() {
       if (h.t === 'compra' && d.getMonth() + 1 === mes && d.getFullYear() === n.getFullYear()) comprasMes++;
     });
   });
-  var inactivos = S.clientes.filter(function (c) { return !c.bloqueada && new Date(actividad(c)) < hace30; });
-  var cumples = S.clientes.filter(function (c) { return c.cumple && Number(c.cumple.slice(3, 5)) === mes; });
-  var cerca = S.clientes.filter(function (c) { return !c.bloqueada && c.compras === cfg.meta - 1; });
+  var L = listas(), inactivos = L.inactivos, cumples = L.cumples, cerca = L.cerca;
   app.innerHTML =
     '<h1>Panel</h1><p class="lead">Modo de prueba: los datos viven en este navegador. Para usar varios dispositivos hace falta una base de datos en la nube.</p>' +
     '<div class="kpis">' +
@@ -489,15 +509,14 @@ function vPanel() {
     '<div class="card kpi"><strong>' + canjes + '</strong><span>Premios canjeados</span></div>' +
     '<div class="card kpi"><strong>' + inactivos.length + '</strong><span>Sin comprar hace 30 días</span></div></div>' +
     '<h2>Promociones por cliente</h2><div class="grid2">' +
-    segmento('Sin comprar hace 30 días', 'Mensaje para que regresen.', inactivos, function (c) {
-      return 'Hola ' + c.nombre + ', en ' + cfg.negocio + ' te extrañamos. Pasa esta semana y suma tu siguiente sello: te faltan ' + (cfg.meta - c.compras) + ' para ' + cfg.premio + '.';
-    }) +
-    segmento('Cumpleaños este mes', 'Saludo con un detalle.', cumples, function (c) {
-      return 'Hola ' + c.nombre + ', feliz cumpleaños de parte de ' + cfg.negocio + '. Pasa a vernos este mes y te tenemos un detalle.';
-    }) +
-    segmento('A una compra del premio', 'Recordatorio que empuja a volver.', cerca, function (c) {
-      return 'Hola ' + c.nombre + ', te falta 1 compra para tu ' + cfg.premio + ' en ' + cfg.negocio + '.';
-    }) + '</div>' +
+    segmento('Sin comprar hace 30 días', 'Mensaje para que regresen.', inactivos, cfg.plantillas.inactivos) +
+    segmento('Cumpleaños este mes', 'Saludo con un detalle.', cumples, cfg.plantillas.cumple) +
+    segmento('A una compra del premio', 'Recordatorio que empuja a volver.', cerca, cfg.plantillas.cerca) + '</div>' +
+    '<form data-f="promo" class="card stack mt"><h2>Promoción a la medida</h2>' +
+    '<p class="muted small">Escribe un mensaje, elige a quién va y se genera la lista con el botón de WhatsApp de cada cliente. Las variables {nombre}, {negocio}, {faltan}, {premio}, {compras} y {meta} se reemplazan solas.</p>' +
+    '<div class="field"><label for="p-aud">Para</label><select id="p-aud"><option value="todos">Todos los clientes</option><option value="inactivos">Sin comprar hace 30 días</option><option value="cumples">Cumpleaños este mes</option><option value="cerca">A una compra del premio</option></select></div>' +
+    '<div class="field"><label for="p-txt">Mensaje</label><textarea id="p-txt" placeholder="Ej. Hola {nombre}, este fin de semana tenemos 2x1 en esmaltado en {negocio}."></textarea></div>' +
+    '<div class="err-t" id="promoErr" role="alert"></div><button class="btn">Generar lista de envío</button><div id="promoOut"></div></form>' +
     '<h2 class="mt">Clientes</h2><div class="card stack"><input id="bq" placeholder="Buscar por nombre, teléfono o código" aria-label="Buscar cliente">' +
     '<div class="scroll"><table class="tbl"><thead><tr><th>Cliente</th><th>Avance</th><th>Última compra</th><th>Canjes</th><th>Estado</th><th></th></tr></thead><tbody id="tb">' + tablaClientes('') + '</tbody></table></div></div>' +
     '<h2 class="mt">Respaldo</h2><div class="card stack"><div class="row">' +
@@ -511,6 +530,11 @@ function vPanel() {
     '<div class="row"><div class="field"><label for="a-mes">Vigencia (meses desde la última compra)</label><input id="a-mes" type="number" min="1" max="36" value="' + cfg.meses + '"></div>' +
     '<div class="field"><label for="a-pin">PIN del personal</label><input id="a-pin" value="' + esc(cfg.pin) + '" inputmode="numeric"></div></div>' +
     '<div class="field"><label for="a-av">Texto de consentimiento</label><input id="a-av" value="' + esc(cfg.aviso) + '"></div>' +
+    '<h2 style="margin-top:8px">Mensajes automáticos</h2><p class="muted small">Variables disponibles: {nombre}, {negocio}, {faltan}, {premio}, {compras}, {meta}.</p>' +
+    '<div class="field"><label for="t-ina">Cliente sin comprar hace 30 días</label><textarea id="t-ina">' + esc(cfg.plantillas.inactivos) + '</textarea></div>' +
+    '<div class="field"><label for="t-cum">Cumpleaños</label><textarea id="t-cum">' + esc(cfg.plantillas.cumple) + '</textarea></div>' +
+    '<div class="field"><label for="t-cer">A una compra del premio</label><textarea id="t-cer">' + esc(cfg.plantillas.cerca) + '</textarea></div>' +
+    '<button type="button" class="btn sec" data-a="resetmsg">Restablecer textos originales</button>' +
     '<div class="err-t" id="ajErr" role="alert"></div><button class="btn">Guardar ajustes</button>' +
     '<p class="muted small" style="line-height:1.5">El PIN solo evita accesos casuales: está guardado en el navegador y no es seguridad real. Cambiar la cantidad de compras no modifica el avance de tarjetas ya iniciadas.</p>' +
     '<details><summary>Datos de ejemplo para una demostración</summary><div class="row mt"><button type="button" class="btn sec" data-a="demo">Cargar clientes de ejemplo</button><button type="button" class="btn sec" data-a="borrar">Borrar todos los clientes</button></div></details></form>';
@@ -567,6 +591,10 @@ var actions = {
     showRes(cur.bloqueada ? 'Tarjeta bloqueada' : 'Tarjeta desbloqueada', false);
   },
   abrir: function (b) { sessionStorage.setItem('preq', b.dataset.id); location.hash = '#/caja'; },
+  resetmsg: function () {
+    $('#t-ina').value = DEF.config.plantillas.inactivos; $('#t-cum').value = DEF.config.plantillas.cumple; $('#t-cer').value = DEF.config.plantillas.cerca;
+    toast('Textos originales cargados. Falta guardar ajustes');
+  },
   csv: exportCsv,
   json: function () { download('respaldo-lealtad.json', JSON.stringify(S, null, 2), 'application/json'); },
   demo: function () { seedDemo(); toast('Clientes de ejemplo cargados'); vPanel(); },
@@ -590,7 +618,7 @@ app.addEventListener('change', function (e) {
       var r = JSON.parse(rd.result);
       if (!r || !r.config || !Array.isArray(r.clientes)) throw new Error('formato');
       if (!confirm('Esto reemplaza los datos actuales de este navegador. ¿Continuar?')) return;
-      S = { config: Object.assign({}, DEF.config, r.config), clientes: r.clientes };
+      S = { config: Object.assign({}, DEF.config, r.config), clientes: r.clientes }; S.config.plantillas = Object.assign({}, DEF.config.plantillas, S.config.plantillas);
       save(); applyTheme(); vPanel(); toast('Respaldo restaurado');
     } catch (err) { toast('El archivo no es un respaldo válido'); }
   };
@@ -628,6 +656,13 @@ app.addEventListener('submit', function (e) {
     stopScan();
     cur = find($('#q').value);
     showRes(cur ? '' : 'No se encontró ese cliente', !cur);
+  } else if (k === 'promo') {
+    var txt = $('#p-txt').value.trim(), lst = listas()[$('#p-aud').value] || [];
+    if (!txt) { $('#promoErr').textContent = 'Escribe el mensaje'; return; }
+    $('#promoErr').textContent = '';
+    $('#promoOut').innerHTML = lst.length
+      ? '<p class="muted small mt">' + lst.length + ' cliente(s)' + (lst.length > 40 ? ' (se muestran 40)' : '') + '. Cada botón abre WhatsApp con el mensaje ya escrito.</p><div class="list">' + filas(lst, function (c) { return msg(txt, c); }) + '</div>'
+      : '<p class="muted small mt">Ningún cliente en ese grupo.</p>';
   } else if (k === 'ajustes') {
     var meta = Number($('#a-meta').value), meses = Number($('#a-mes').value), ae = $('#ajErr');
     if (!$('#a-neg').value.trim()) { ae.textContent = 'Falta el nombre del negocio'; return; }
@@ -635,7 +670,8 @@ app.addEventListener('submit', function (e) {
     if (!(meses >= 1 && meses <= 36)) { ae.textContent = 'La vigencia debe ser de 1 a 36 meses'; return; }
     if (!$('#a-pin').value.trim()) { ae.textContent = 'Falta el PIN'; return; }
     S.config = { negocio: $('#a-neg').value.trim(), acento: $('#a-col').value, meta: meta, premio: $('#a-pre').value.trim() || DEF.config.premio,
-      meses: meses, pin: $('#a-pin').value.trim(), aviso: $('#a-av').value.trim() || DEF.config.aviso };
+      meses: meses, pin: $('#a-pin').value.trim(), aviso: $('#a-av').value.trim() || DEF.config.aviso,
+      plantillas: { inactivos: $('#t-ina').value.trim() || DEF.config.plantillas.inactivos, cumple: $('#t-cum').value.trim() || DEF.config.plantillas.cumple, cerca: $('#t-cer').value.trim() || DEF.config.plantillas.cerca } };
     save(); applyTheme(); toast('Ajustes guardados'); vPanel();
   }
 });
