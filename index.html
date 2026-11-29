@@ -255,6 +255,62 @@ function qrSvg(text) {
   return '<svg viewBox="-2 -2 ' + (n + 4) + ' ' + (n + 4) + '" width="180" height="180" shape-rendering="crispEdges" role="img" aria-label="Código QR de la tarjeta"><rect x="-2" y="-2" width="' + (n + 4) + '" height="' + (n + 4) + '" fill="#fff"/><path d="' + d + '" fill="#1D1D1F"/></svg>';
 }
 
+/* ---------- Tarjeta como imagen ---------- */
+function cardPng(c, cb) {
+  if (typeof window.qrcode !== 'function') { toast('No cargó el generador de QR. Revisa la conexión'); return; }
+  var W = 720, H = 1040, cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  var x = cv.getContext('2d'), acc = S.config.acento, SER = 'Georgia, "Times New Roman", serif', SAN = '-apple-system, "Helvetica Neue", Arial, sans-serif';
+  function rr(a, b, w, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); }
+  x.fillStyle = '#FBF1EE'; x.fillRect(0, 0, W, H);
+  var g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#FFFCFB'); g.addColorStop(1, '#F6E3DE');
+  rr(30, 30, W - 60, H - 60, 56); x.fillStyle = g; x.fill(); x.lineWidth = 2; x.strokeStyle = '#EDD8D2'; x.stroke();
+  // marca
+  x.strokeStyle = acc; x.lineWidth = 2.5; x.beginPath(); x.arc(112, 118, 36, 0, 7); x.stroke();
+  x.fillStyle = acc; x.font = '600 26px ' + SER; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(iniciales(S.config.negocio), 112, 119);
+  x.textAlign = 'left'; x.fillStyle = '#3B2626'; x.font = '600 34px ' + SER; x.fillText(S.config.negocio, 166, 118);
+  x.textAlign = 'right'; x.fillStyle = '#7A5F5B'; x.font = '500 18px ' + SAN; x.fillText('HOLA', W - 80, 100);
+  x.fillStyle = '#3B2626'; x.font = '600 28px ' + SAN; x.fillText(c.nombre.slice(0, 22), W - 80, 134);
+  // sellos
+  var m = S.config.meta, per = Math.min(m, 6), rows = Math.ceil(m / per), R = 40, gap = 20;
+  for (var i = 0; i < m; i++) {
+    var col = i % per, row = Math.floor(i / per), cx = 80 + R + col * (2 * R + gap), cy = 235 + R + row * (2 * R + gap);
+    x.beginPath(); x.arc(cx, cy, R, 0, 7);
+    if (i < c.compras) { x.fillStyle = acc; x.fill(); x.fillStyle = '#fff'; x.font = '700 34px ' + SAN; x.textAlign = 'center'; x.fillText('♥', cx, cy + 2); }
+    else { x.setLineDash([8, 7]); x.lineWidth = 2.5; x.strokeStyle = i === m - 1 ? acc : '#B89A94'; x.stroke(); x.setLineDash([]);
+      x.fillStyle = i === m - 1 ? acc : '#7A5F5B'; x.font = '500 30px ' + SER; x.textAlign = 'center'; x.fillText(i === m - 1 ? '✦' : String(i + 1), cx, cy + 2); }
+  }
+  var y = 235 + rows * (2 * R + gap) + 30;
+  x.textAlign = 'left'; x.fillStyle = '#7A5F5B'; x.font = '500 18px ' + SAN; x.fillText('COMPRAS', 80, y);
+  x.fillStyle = '#3B2626'; x.font = '500 48px ' + SER; x.fillText(c.compras + ' de ' + m, 80, y + 52);
+  x.textAlign = 'right'; x.fillStyle = '#7A5F5B'; x.font = '500 18px ' + SAN; x.fillText('PREMIO', W - 80, y);
+  x.fillStyle = '#3B2626'; x.font = '600 26px ' + SAN; x.fillText(S.config.premio.slice(0, 26), W - 80, y + 50);
+  // QR
+  var q = window.qrcode(0, 'M'); q.addData(c.id); q.make();
+  var n = q.getModuleCount(), qs = 300, cell = Math.floor(qs / (n + 4)), tot = cell * (n + 4), qx = (W - tot) / 2, qy = y + 130;
+  rr(qx - 24, qy - 24, tot + 48, tot + 48 + 56, 28); x.fillStyle = '#fff'; x.fill(); x.lineWidth = 2; x.strokeStyle = '#EDD8D2'; x.stroke();
+  x.fillStyle = '#1D1D1F';
+  for (var r = 0; r < n; r++) for (var k = 0; k < n; k++) if (q.isDark(r, k)) x.fillRect(qx + (k + 2) * cell, qy + (r + 2) * cell, cell, cell);
+  x.textAlign = 'center'; x.font = '600 28px ' + SAN; x.fillText(c.id.split('').join(' '), W / 2, qy + tot + 28);
+  x.fillStyle = '#7A5F5B'; x.font = '500 20px ' + SAN; x.fillText('Muestra este código en caja', W / 2, H - 72);
+  cv.toBlob(cb, 'image/png');
+}
+function guardarTarjeta(c) {
+  cardPng(c, function (blob) {
+    if (!blob) return;
+    var file = new File([blob], 'tarjeta-' + c.id + '.png', { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: S.config.negocio }).catch(function () {});
+    } else {
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = file.name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      toast('Tarjeta descargada');
+    }
+  });
+}
+
 /* ---------- Navegación ---------- */
 var cur = null;      // cliente abierto en caja
 var scanner = null;
@@ -332,7 +388,8 @@ function vTarjeta(id) {
   }
   app.innerHTML = passHtml(c) +
     '<div class="stack mt" style="max-width:360px;margin-left:auto;margin-right:auto">' +
-    '<p class="muted small" style="line-height:1.5">Mostrar este QR en caja para sumar cada compra. Para tenerla a la mano: en el navegador, Compartir y luego Agregar a pantalla de inicio.</p>' +
+    '<p class="muted small" style="line-height:1.5">Mostrar este QR en caja para sumar cada compra. El botón guarda la tarjeta como imagen: en iPhone elige Guardar imagen y queda en Fotos. La imagen muestra el avance del momento en que se guardó.</p>' +
+    '<button class="btn" data-a="png" data-id="' + esc(c.id) + '">Guardar tarjeta en mi celular</button>' +
     '<button class="btn sec" data-a="copiar" data-id="' + esc(c.id) + '">Copiar enlace de mi tarjeta</button></div>';
 }
 
@@ -490,6 +547,7 @@ var actions = {
     if (navigator.clipboard) navigator.clipboard.writeText(url).then(function () { toast('Enlace copiado'); }, function () { toast(url); });
     else toast(url);
   },
+  png: function (b) { var c = byId(b.dataset.id); if (c) guardarTarjeta(c); },
   scan: function () { startScan(); },
   compra: function () {
     if (!cur) return;
