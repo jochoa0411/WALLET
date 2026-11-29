@@ -18,6 +18,7 @@
 }
 *{box-sizing:border-box;margin:0}
 [hidden]{display:none!important}
+.bnav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--panel);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom));gap:4px;z-index:5}.bnav button{flex:1;border:0;background:transparent;font:inherit;font-size:13px;padding:12px 4px;border-radius:12px;color:var(--text);opacity:.6;cursor:pointer}.bnav button.on{opacity:1;font-weight:700;background:var(--bg)}
 .tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 14px;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
 .tab{white-space:nowrap;height:42px;padding:0 18px;border-radius:999px;border:1px solid var(--line);background:var(--panel);font:inherit;font-size:14px;font-weight:600;color:var(--muted);cursor:pointer;flex:none}
@@ -216,10 +217,10 @@ function proximo(c) { var l = premiosPts().filter(function (x) { return x.pts > 
 function alcanzables(c) { return premiosPts().filter(function (x) { return x.pts <= pts(c); }); }
 function avanceTxt(c) { return esP() ? pts(c) + ' puntos (' + fq(valorPts(pts(c))) + ')' : llenos(c) + ' de ' + S.config.meta + ' sellos'; }
 var TIER_COLORS = ['#6B5350', '#8A4F22', '#4B5563', '#7A5F00', '#1F5F7F', '#5B3F90'];
-function acum(c) {
-  var v = 0, g = 0, p = 0;
-  c.historial.forEach(function (h) { if (h.t === 'compra') { v++; g += h.monto || 0; p += h.puntos || 0; } });
-  return { visitas: v || c.compras || 0, gasto: g, puntos: p };
+function acum(c, soloAnio) {
+  var v = 0, g = 0, p = 0, y = new Date().getFullYear();
+  c.historial.forEach(function (h) { if (h.t === 'compra' && (!soloAnio || new Date(h.f).getFullYear() === y)) { v++; g += h.monto || 0; p += h.puntos || 0; } });
+  return { visitas: v || (soloAnio ? 0 : c.compras) || 0, gasto: g, puntos: p };
 }
 function nivDef(m) {
   var d = m === 'puntos' ? [0, 500, 1500, 3000] : [0, 5, 15, 30], n = ['Inicial', 'Bronce', 'Plata', 'Oro'];
@@ -236,7 +237,7 @@ function migraNiveles() {
 function nivelesLista() { return (S.config.niveles.lista || []).slice().sort(function (a, b) { return a.desde - b.desde; }); }
 function nivelColor(n) { var i = nivelesLista().indexOf(n); return TIER_COLORS[(i < 0 ? 0 : i) % TIER_COLORS.length]; }
 function nivelDe(c) {
-  var N = S.config.niveles, l = nivelesLista(), val = acum(c)[N.metrica] || 0, act = null, sig = null;
+  var N = S.config.niveles, l = nivelesLista(), val = acum(c, N.anual)[N.metrica] || 0, act = null, sig = null;
   l.forEach(function (x) { if (x.desde <= val) act = x; });
   sig = l.filter(function (x) { return x.desde > val; })[0] || null;
   return { actual: act, siguiente: sig, faltan: sig ? sig.desde - val : 0, valor: val };
@@ -618,9 +619,13 @@ function wazeUrl(P) {
 function lineas(t) { return String(t || '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean); }
 function ul(arr) { return '<ul style="padding-left:18px;display:flex;flex-direction:column;gap:6px;line-height:1.5;font-size:14px">' + arr.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'; }
 function sec(t, body) { return '<div class="card stack"><h2 style="margin:0">' + t + '</h2>' + body + '</div>'; }
+var ptabC = 'inicio', portalId = null;
 function vPortal(id) {
-  var cfg = S.config, P = cfg.portal, m = cfg.meta, c = id ? byId(String(id).toUpperCase()) : null, h = '';
-  h += '<h1>Portal de recompensas</h1><p class="lead">' + esc(cfg.negocio) + '</p><div class="stack">';
+  var cfg = S.config, P = cfg.portal, m = cfg.meta, c = id ? byId(String(id).toUpperCase()) : null, h = '', X = {};
+  var pid = c ? c.id : '';
+  if (pid !== portalId) { portalId = pid; ptabC = 'inicio'; }
+  h += '<h1>' + (c ? 'Hola, ' + esc(String(c.nombre).split(' ')[0]) : 'Portal de recompensas') + '</h1><p class="lead">' + esc(cfg.negocio) + '</p><div class="stack">';
+  var h0 = h; h = '';
   if (c && esP()) {
     var nx = proximo(c), disp = alcanzables(c), pc = nx ? Math.min(100, Math.round(pts(c) / nx.pts * 100)) : 100;
     h += '<div class="card stack"><div class="pass-h"><div><div class="eyebrow">Mis puntos</div><div style="font-family:var(--serif);font-size:20px;font-weight:600">' + esc(c.nombre) + '</div></div><span class="pill acc">' + pts(c) + ' pts</span></div>' +
@@ -646,6 +651,7 @@ function vPortal(id) {
   } else {
     h += '<form data-f="portalbuscar" class="card stack"><h2 style="margin:0">Ver mi avance</h2><div class="field"><label for="ptel">Teléfono o código de tu tarjeta</label><input id="ptel" autocomplete="off"></div><div class="err-t" id="ptErr" role="alert"></div><button class="btn">Entrar</button></form>';
   }
+  X.resumen = h; h = '';
   var extra = (P.premios || []);
   if (esP()) {
     h += sec('Premios por puntos', '<div class="list">' + premiosPts().map(function (r) { return '<div><span><b>' + esc(r.n) + '</b><span class="muted small" style="display:block">' + r.pts + ' puntos' + (c ? (pts(c) >= r.pts ? ' · ya alcanzas' : ' · te faltan ' + (r.pts - pts(c))) : '') + '</span></span></div>'; }).join('') +
@@ -654,19 +660,23 @@ function vPortal(id) {
   h += sec('Premios del programa',
     '<div class="list"><div><span><b>' + esc(cfg.premio) + '</b><span class="muted small" style="display:block">Al completar ' + m + ' compras</span></span><span class="pill acc">Premio principal</span></div>' +
     extra.map(function (q) { return '<div><span><b>' + esc(q.n) + '</b>' + (q.d ? '<span class="muted small" style="display:block">' + esc(q.d) + '</span>' : '') + '</span></div>'; }).join('') + '</div>');
+  X.premios = h; h = '';
   if (S.config.niveles.activo) {
     var nl = nivelesLista(), ac = c ? nivelDe(c).actual : null;
-    h += sec('Niveles', '<p class="muted small" style="line-height:1.5">Se alcanzan por ' + (S.config.niveles.metrica === 'gasto' ? 'lo que has gastado en total' : S.config.niveles.metrica === 'puntos' ? 'los puntos acumulados en total' : 'el total de visitas') + '. Canjear premios no baja tu nivel.</p><div class="list">' +
+    h += sec('Niveles', '<p class="muted small" style="line-height:1.5">Se alcanzan por ' + (S.config.niveles.metrica === 'gasto' ? 'lo que has gastado en total' : S.config.niveles.metrica === 'puntos' ? 'los puntos acumulados en total' : 'el total de visitas') + '. Canjear premios no baja tu nivel.' + (S.config.niveles.anual ? ' Los niveles se reinician cada 1 de enero.' : '') + '</p><div class="list">' +
       nl.map(function (x) {
         var col = nivelColor(x), cur = ac === x;
         return '<div><span><b style="color:' + col + '">' + esc(x.n) + '</b>' + (cur ? ' <span class="pill acc">Tu nivel</span>' : '') +
           '<span class="muted small" style="display:block">' + (x.desde === 0 ? 'Desde el inicio' : 'Desde ' + unidadNivel(x.desde)) + (x.b ? ' · ' + esc(x.b) : '') + (x.mult > 1 && esP() ? ' · puntos x' + x.mult : '') + '</span></span></div>';
       }).join('') + '</div>' + (c ? nivelHtml(c) : ''));
   }
+  X.niveles = h; h = '';
   if (esP()) h += sec('Cómo funciona', ul(['Ganas ' + S.config.pts.puntos + (S.config.pts.puntos === 1 ? ' punto' : ' puntos') + ' por cada ' + fq(S.config.pts.gasto) + ' de compra.', 'Cada punto vale ' + fq(S.config.pts.valor) + ' de descuento.', 'Cambia tus puntos por un premio o úsalos como descuento en tu próxima compra.']));
   else h += sec('Cómo funciona', ul(['Cada compra suma un sello a tu tarjeta.', 'Al completar ' + m + ' compras ganas: ' + cfg.premio + '.', 'Puedes canjear el premio cuando quieras o seguir sumando: los premios se acumulan.']));
+  X.como = h; h = '';
   var cond = lineas(P.condiciones);
   if (cond.length) h += sec('Condiciones', ul(cond));
+  X.cond = h; h = '';
   var info = '', btns = '', wz = wazeUrl(P), isMaps = /google|goo\.gl/i.test(wz) && !/waze/i.test(wz);
   if (P.descripcion) info += '<p style="font-size:14px;line-height:1.5">' + esc(P.descripcion) + '</p>';
   if (P.horario) info += '<div><div class="eyebrow">Horario</div><div style="font-size:14px;line-height:1.5;white-space:pre-line">' + esc(P.horario) + '</div></div>';
@@ -679,13 +689,29 @@ function vPortal(id) {
   btns += lb(redUrl(P.tiktok, 'https://www.tiktok.com/@', /(^|\.)tiktok\.com$/i), 'TikTok', false);
   btns += lb(urlOk(P.web, RX_ANY), 'Sitio web', false);
   if (info || btns) h += sec('Sobre ' + esc(cfg.negocio), info + (btns ? '<div class="row">' + btns + '</div>' : ''));
+  X.sobre = h; h = '';
   if (c) {
-    var mov = c.historial.filter(function (x) { return x.t === 'compra' || x.t === 'canje'; }).slice(-8).reverse().map(function (x) {
+    var mov = c.historial.filter(function (x) { return x.t === 'compra' || x.t === 'canje'; }).slice(-30).reverse().map(function (x) {
       return '<div><span>' + (x.t === 'compra' ? 'Compra' + (x.monto ? ' ' + fq(x.monto) : '') + (x.puntos ? ' · +' + x.puntos + ' pts' : '') : 'Canje' + (x.puntos ? ' · -' + x.puntos + ' pts' : '')) + '</span><span class="muted small">' + fmt(x.f) + '</span></div>';
     }).join('');
-    h += sec('Mis movimientos', mov ? '<div class="list">' + mov + '</div>' : '<p class="muted small">Aún no hay movimientos.</p>');
+    h += sec('Historial', mov ? '<div class="list">' + mov + '</div>' : '<p class="muted small">Aún no hay movimientos.</p>');
+    X.mov = h; h = '';
+    var dat = [['Nombre', c.nombre], ['Teléfono', c.telefono], ['Correo', c.correo], ['Cumpleaños', c.cumple ? c.cumple.replace('-', '/') : ''], ['Código de tu tarjeta', c.id]].filter(function (r) { return r[1]; });
+    X.cuenta = sec('Mis datos', '<div class="list">' + dat.map(function (r) { return '<div><span class="muted small">' + r[0] + '</span><b style="font-size:14px">' + esc(r[1]) + '</b></div>'; }).join('') + '</div>' +
+      '<p class="muted small" style="line-height:1.5">Para corregir un dato o eliminar tu cuenta, avisa en tienda' + (digits(P.whatsapp).length >= 8 ? ' o escribe por WhatsApp' : '') + '.</p>');
   }
-  h += '</div>' + (c ? '' : '<p class="mt"><a href="#/registro">Crear mi tarjeta</a></p>');
+  if (!c) {
+    h = h0 + X.resumen + X.premios + X.niveles + X.como + X.cond + X.sobre + '</div><p class="mt"><a href="#/registro">Crear mi tarjeta</a></p>';
+  } else {
+    var T = ptabC === 'beneficios' || ptabC === 'cuenta' ? ptabC : 'inicio';
+    var body = T === 'inicio' ? X.resumen + X.niveles
+      : T === 'beneficios' ? X.premios + X.como
+      : X.mov + X.cuenta + X.sobre + X.cond;
+    var tabs = [['inicio', 'Inicio'], ['beneficios', 'Mis beneficios'], ['cuenta', 'Mi cuenta']].map(function (t) {
+      return '<button type="button" data-a="ptab" data-t="' + t[0] + '" class="' + (T === t[0] ? 'on' : '') + '"' + (T === t[0] ? ' aria-current="page"' : '') + '>' + t[1] + '</button>';
+    }).join('');
+    h = h0 + body + '</div><nav class="bnav" aria-label="Mi portal">' + tabs + '</nav><div style="height:76px"></div>';
+  }
   app.innerHTML = h;
 }
 
@@ -854,6 +880,7 @@ function vPanel(tabActual) {
     '<p class="muted small">Categorías según lo que cada cliente acumula en total. Cambian solas y canjear premios no las baja. Puedes usar los nombres y la cantidad que quieras.</p>' +
     '<div class="row"><div class="field"><label for="nv-act">Niveles</label><select id="nv-act"><option value="si"' + (cfg.niveles.activo ? ' selected' : '') + '>Activados</option><option value="no"' + (!cfg.niveles.activo ? ' selected' : '') + '>Desactivados</option></select></div>' +
     '<div class="field"><label for="nv-met">Se miden por</label><select id="nv-met"><option value="visitas"' + (cfg.niveles.metrica === 'visitas' ? ' selected' : '') + '>Visitas o compras</option><option value="gasto"' + (cfg.niveles.metrica === 'gasto' ? ' selected' : '') + '>Gasto total (Q)</option><option value="puntos"' + (cfg.niveles.metrica === 'puntos' ? ' selected' : '') + '>Puntos ganados en total</option></select></div></div>' +
+    '<div class="field"><label for="nv-anual">Reinicio</label><select id="nv-anual"><option value="no"' + (!cfg.niveles.anual ? ' selected' : '') + '>Nunca: se acumula de por vida</option><option value="si"' + (cfg.niveles.anual ? ' selected' : '') + '>Cada año (1 de enero)</option></select></div>' +
     '<div class="field"><label for="nv-lista">Niveles (uno por línea: Nombre | desde | beneficio | multiplicador de puntos)</label><textarea id="nv-lista" style="min-height:130px" placeholder="Oro | 30 | Regalo de cumpleaños | 1.5">' + esc(nivelesLista().map(function (x) { return [x.n, x.desde, x.b || '', x.mult || 1].join(' | '); }).join('\n')) + '</textarea>' +
     '<span class="muted small">"Desde" es la cantidad mínima en la medida elegida. El beneficio y el multiplicador son opcionales; el multiplicador solo aplica en modalidad de puntos (1 = normal, 1.5 = 50% más puntos). El primer nivel debe empezar en 0.</span></div>' +
     '<div class="err-t" id="nvErr" role="alert"></div><button class="btn">Guardar niveles</button></form>';
@@ -1022,6 +1049,7 @@ var actions = {
     showRes(cur.bloqueada ? 'Tarjeta bloqueada' : 'Tarjeta desbloqueada', false);
   },
   salir: function () { sessionStorage.removeItem('unlock'); cur = null; },
+  ptab: function (b) { ptabC = b.dataset.t; vPortal(portalId); window.scrollTo(0, 0); },
   tab: function (b) { vPanel(b.dataset.t); window.scrollTo(0, 0); },
   ocultarpasos: function () { S.config.pasosOculto = true; save(); vPanel(); },
   abrir: function (b) { sessionStorage.setItem('preq', b.dataset.id); location.hash = '#/caja'; },
@@ -1145,7 +1173,7 @@ app.addEventListener('submit', function (e) {
     lst.sort(function (a, b) { return a.desde - b.desde; });
     if (lst[0].desde !== 0) { ne.textContent = 'El primer nivel debe empezar en 0'; return; }
     if (lst.some(function (x, i) { return i && x.desde === lst[i - 1].desde; })) { ne.textContent = 'Dos niveles no pueden empezar en el mismo número'; return; }
-    S.config.niveles = { activo: $('#nv-act').value === 'si', metrica: $('#nv-met').value, lista: lst };
+    S.config.niveles = { activo: $('#nv-act').value === 'si', metrica: $('#nv-met').value, anual: $('#nv-anual').value === 'si', lista: lst };
     save(); toast('Niveles guardados'); vPanel();
   } else if (k === 'portal') {
     S.config.portal = {
