@@ -9,6 +9,7 @@
 :root{
   --bg:#FBF1EE; --panel:#FFFCFB; --text:#3B2626; --muted:#7A5F5B; --line:#EDD8D2; --field:#B89A94;
   --accent:#A8475F; --ok:#2F7D5B; --err:#B3261E;
+  color-scheme:light dark;
   --serif:ui-serif,"Iowan Old Style","Palatino Linotype",Georgia,serif;
   --soft:color-mix(in srgb, var(--text) 6%, transparent);
 }
@@ -36,6 +37,7 @@ label{font-size:13px;font-weight:600}
 input,select{width:100%;height:48px;border-radius:14px;border:1px solid var(--field);padding:0 14px;font:inherit;font-size:16px;background:var(--panel);color:var(--text)}
 input[type=checkbox]{width:24px;height:24px;flex:none;accent-color:var(--accent)}
 input[type=color]{padding:4px}
+input[type=date]{-webkit-appearance:none;appearance:none;min-height:48px;text-align:left;display:block}
 .field{display:flex;flex-direction:column;gap:6px}
 .check{display:flex;gap:12px;align-items:flex-start}
 .check label{font-weight:400;color:var(--muted);line-height:1.5}
@@ -294,7 +296,7 @@ function vRegistro() {
     '<div class="field"><label for="nombre">Nombre</label><input id="nombre" autocomplete="name"></div>' +
     '<div class="field"><label for="telefono">Teléfono</label><input id="telefono" type="tel" autocomplete="tel" inputmode="tel"></div>' +
     '<div class="field"><label for="correo">Correo electrónico (opcional)</label><input id="correo" type="email" autocomplete="email"></div>' +
-    '<div class="field"><label for="cumple">Cumpleaños (opcional, día/mes)</label><input id="cumple" placeholder="Ej. 14/03" inputmode="numeric"></div>' +
+    '<div class="field"><label for="cumple">Cumpleaños (opcional)</label><input id="cumple" type="date" max="' + new Date().toISOString().slice(0, 10) + '"><span class="muted small">Elige la fecha en el calendario. Solo se guarda el día y el mes.</span></div>' +
     '<div class="check"><input id="consent" type="checkbox"><label for="consent">' + esc(c.aviso) + '</label></div>' +
     '<div class="err-t" id="regErr" role="alert"></div>' +
     '<button class="btn">Crear mi tarjeta</button></form>' +
@@ -550,9 +552,9 @@ app.addEventListener('submit', function (e) {
     if (digits(tel).length < 8) { err.textContent = 'Escribe un teléfono de 8 dígitos'; return; }
     var cumple = '';
     if (cu) {
-      var m = cu.match(/^(\d{1,2})\s*[\/\-]\s*(\d{1,2})$/);
-      if (!m || Number(m[1]) < 1 || Number(m[1]) > 31 || Number(m[2]) < 1 || Number(m[2]) > 12) { err.textContent = 'Cumpleaños: usa día/mes, por ejemplo 14/03'; return; }
-      cumple = ('0' + m[1]).slice(-2) + '-' + ('0' + m[2]).slice(-2);
+      var m = cu.match(/^\d{4}-(\d{2})-(\d{2})$/);
+      if (!m) { err.textContent = 'Cumpleaños: elige una fecha en el calendario'; return; }
+      cumple = m[2] + '-' + m[1];
     }
     if (!$('#consent').checked) { err.textContent = 'Hace falta aceptar el aviso de privacidad'; return; }
     var ex = find(tel);
