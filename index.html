@@ -151,6 +151,7 @@ input[type=date]{-webkit-appearance:none;appearance:none;min-height:48px;text-al
 .addgrid button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 4px;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:12px;font:inherit;font-size:12px;cursor:pointer}
 .tagrow{display:flex;gap:6px;flex-wrap:wrap}.tagrow button{border:0;background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent);border-radius:8px;padding:6px 10px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
 
+.kpi small{display:block;margin-top:6px;font-size:12px;line-height:1.35}
 .tpls{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:8px}
 .tpl{display:flex;flex-direction:column;align-items:stretch;gap:6px;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:14px;padding:6px;font:inherit;font-size:12px;cursor:pointer;text-align:center}
 .tpl-p{height:70px;border-radius:9px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;gap:5px}
@@ -266,9 +267,26 @@ function pts(c) { return c.puntos || 0; }
 function fq(n) { return 'Q' + Number(n).toLocaleString('es-GT', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); }
 function valorPts(n) { return n * S.config.pts.valor; }
 function ganados(monto) { var P = S.config.pts; return Math.floor(monto / P.gasto) * P.puntos; }
-function premiosPts() { return (S.config.pts.premios || []).slice().sort(function (a, b) { return a.pts - b.pts; }); }
-function proximo(c) { var l = premiosPts().filter(function (x) { return x.pts > pts(c); }); return l.length ? l[0] : null; }
-function alcanzables(c) { return premiosPts().filter(function (x) { return x.pts <= pts(c); }); }
+function rwId() { return 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
+function rwCanjes(r, c) {
+  var n = 0; (c ? [c] : S.clientes).forEach(function (k) { k.historial.forEach(function (h) { if (h.t === 'canje' && (h.rid === r.id || (!h.rid && h.nota === r.n))) n++; }); }); return n;
+}
+function premiosPts(c) {
+  (S.config.pts.premios || []).forEach(function (r) { if (!r.id) r.id = rwId(); });
+  var l = (S.config.pts.premios || []).filter(function (r) { return r.activa !== false; });
+  if (c) {
+    var nv = (nivelDe(c).actual || {}).n;
+    l = l.filter(function (r) {
+      if (r.niveles && r.niveles.length && r.niveles.indexOf(nv) < 0) return false;
+      if (r.limCli > 0 && rwCanjes(r, c) >= r.limCli) return false;
+      if (r.limTotal > 0 && rwCanjes(r) >= r.limTotal) return false;
+      return true;
+    });
+  }
+  return l.slice().sort(function (a, b) { return a.pts - b.pts; });
+}
+function proximo(c) { var l = premiosPts(c).filter(function (x) { return x.pts > pts(c); }); return l.length ? l[0] : null; }
+function alcanzables(c) { return premiosPts(c).filter(function (x) { return x.pts <= pts(c); }); }
 function avanceTxt(c) { return esP() ? pts(c) + ' puntos (' + fq(valorPts(pts(c))) + ')' : llenos(c) + ' de ' + S.config.meta + ' sellos'; }
 var TIER_COLORS = ['#6B5350', '#8A4F22', '#4B5563', '#7A5F00', '#1F5F7F', '#5B3F90'];
 function acum(c, soloAnio) {
@@ -505,13 +523,14 @@ function canjear(c, cajero) {
 }
 function canjearPuntos(c, idx, cajero) {
   if (c.bloqueada) return { ok: false, msg: 'Tarjeta bloqueada' };
-  var r = premiosPts()[idx];
+  var r = premiosPts(c)[idx];
   if (!r) return { ok: false, msg: 'Elige un premio' };
   if (pts(c) < r.pts) return { ok: false, msg: 'Faltan ' + (r.pts - pts(c)) + ' puntos para ese premio' };
   c.puntos = pts(c) - r.pts; c.canjes++;
-  c.historial.push({ t: 'canje', f: now(), nota: r.n, puntos: r.pts, cajero: cajero, suc: sucActual() });
+  var cod = r.tipo === 'digital' ? 'R' + Math.random().toString(36).slice(2, 8).toUpperCase() : '';
+  c.historial.push({ t: 'canje', f: now(), nota: r.n, rid: r.id, puntos: r.pts, cajero: cajero, suc: sucActual(), codigo: cod || undefined });
   save();
-  return { ok: true, msg: 'Premio canjeado: ' + r.n };
+  return { ok: true, msg: 'Premio canjeado: ' + r.n + (cod ? ' · código ' + cod : '') };
 }
 function descuentoPuntos(c, n, cajero) {
   if (c.bloqueada) return { ok: false, msg: 'Tarjeta bloqueada' };
@@ -979,7 +998,7 @@ function showRes(msg, bad) {
     ? '<div class="field"><label for="monto">Monto de la compra (Q)' + (P ? '' : ' · mínimo ' + fq(S.config.minimo)) + '</label><input id="monto" inputmode="decimal" placeholder="Ej. 150" autocomplete="off"><span class="small muted" id="ptsPrev"></span></div>' : '';
   var canjePts = P && pts(c) > 0
     ? '<div class="card stack" style="background:var(--bg)"><h2 style="margin:0;font-size:16px">Canjear puntos</h2>' +
-      (premiosPts().length ? '<div class="field"><label for="rsel">Premio</label><select id="rsel">' + premiosPts().map(function (r, i) { return '<option value="' + i + '"' + (r.pts > pts(c) ? ' disabled' : '') + '>' + esc(r.n) + ' · ' + r.pts + ' pts</option>'; }).join('') + '</select></div><button class="btn" data-a="canjepts">Canjear premio</button>' : '') +
+      (premiosPts(c).length ? '<div class="field"><label for="rsel">Premio</label><select id="rsel">' + premiosPts(c).map(function (r, i) { return '<option value="' + i + '"' + (r.pts > pts(c) ? ' disabled' : '') + '>' + esc(r.n) + ' · ' + r.pts + ' pts</option>'; }).join('') + '</select></div><button class="btn" data-a="canjepts">Canjear premio</button>' : '') +
       '<div class="field"><label for="dpts">O usar puntos como descuento</label><input id="dpts" inputmode="numeric" placeholder="Puntos a usar (máx. ' + pts(c) + ')" autocomplete="off"><span class="small muted" id="dprevp">Cada punto vale ' + fq(S.config.pts.valor) + '</span></div><button class="btn sec" data-a="descpts">Aplicar descuento</button></div>' : '';
   box.innerHTML = '<div class="card stack">' +
     (msg ? '<div class="pill ' + (bad ? 'err' : 'ok') + '" style="align-self:flex-start;white-space:normal" role="alert">' + esc(msg) + '</div>' : '') +
@@ -1154,9 +1173,9 @@ function vPanel(tabActual) {
   });
   var L = listas(), inactivos = L.inactivos, cumples = L.cumples, cerca = L.cerca;
   var tab = tabActual || sessionStorage.getItem('ptab') || 'inicio';
-  if (['inicio', 'clientes', 'programa', 'tienda', 'mensajes', 'ajustes'].indexOf(tab) < 0) tab = 'inicio';
+  if (['inicio', 'clientes', 'recompensas', 'programa', 'tienda', 'mensajes', 'ajustes'].indexOf(tab) < 0) tab = 'inicio';
   sessionStorage.setItem('ptab', tab);
-  var tabs = [['inicio', 'Inicio'], ['clientes', 'Clientes'], ['programa', 'Programa'], ['tienda', 'Mi tienda'], ['mensajes', 'Mensajes'], ['ajustes', 'Ajustes']];
+  var tabs = [['inicio', 'Inicio'], ['clientes', 'Clientes'], ['recompensas', 'Recompensas'], ['programa', 'Programa'], ['tienda', 'Mi tienda'], ['mensajes', 'Mensajes'], ['ajustes', 'Ajustes']];
   var bar = '<div class="tabs" role="tablist">' + tabs.map(function (x) { return '<button class="tab' + (x[0] === tab ? ' on' : '') + '" role="tab" aria-selected="' + (x[0] === tab) + '" data-a="tab" data-t="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
   var modoCard = '<div class="card stack" style="margin-bottom:16px"><div class="eyebrow">¿Cómo premias a tus clientes?</div>' +
     '<div class="row"><button class="btn' + (esP() ? ' sec' : '') + '" data-a="modo" data-m="sellos">Sellos por visita</button><button class="btn' + (esP() ? '' : ' sec') + '" data-a="modo" data-m="puntos">Puntos por monto</button></div>' +
@@ -1167,7 +1186,7 @@ function vPanel(tabActual) {
     '<div class="card kpi"><strong>' + comprasMes + '</strong><span>Compras este mes</span></div>' +
     '<div class="card kpi"><strong>' + canjes + '</strong><span>Premios canjeados</span></div>' +
     (esP() ? '<div class="card kpi"><strong>' + S.clientes.reduce(function (a, c) { return a + pts(c); }, 0) + '</strong><span>Puntos en circulación (' + fq(valorPts(S.clientes.reduce(function (a, c) { return a + pts(c); }, 0))) + ')</span></div>' : '') +
-    '<div class="card kpi"><strong>' + inactivos.length + '</strong><span>Sin comprar hace 30 días</span></div></div>' +     '<h2 id="s-promos">Promociones por cliente</h2><div class="grid2">' +
+    '<div class="card kpi"><strong>' + inactivos.length + '</strong><span>Sin comprar hace 30 días</span></div></div>' +     anHtml() + '<h2 id="s-promos" class="mt">Promociones por cliente</h2><div class="grid2">' +
     segmento('Sin comprar hace 30 días', 'Mensaje para que regresen.', inactivos, cfg.plantillas.inactivos) +
     segmento('Cumpleaños este mes', 'Saludo con un detalle.', cumples, cfg.plantillas.cumple) +
     segmento('Cerca del premio', 'Recordatorio que empuja a volver.', cerca, cfg.plantillas.cerca) + '</div>' +
@@ -1188,7 +1207,7 @@ function vPanel(tabActual) {
     '<div class="field"><label for="pg-pp">Se suman (puntos)</label><input id="pg-pp" type="number" min="1" step="1" inputmode="numeric" value="' + cfg.pts.puntos + '"></div>' +
     '<div class="field"><label for="pg-val">Valor de 1 punto (Q)</label><input id="pg-val" type="number" min="0" step="any" inputmode="decimal" value="' + cfg.pts.valor + '"></div></div>' +
     '<div class="pill acc" id="pg-ret" style="align-self:flex-start;white-space:normal"></div>' +
-    '<div class="field"><label for="pg-cat">Premios por puntos (uno por línea: Nombre | puntos)</label><textarea id="pg-cat" placeholder="Q25 de descuento | 500">' + esc(cfg.pts.premios.map(function (r) { return r.n + ' | ' + r.pts; }).join('\n')) + '</textarea></div></div>' +
+    '<p class="muted small">Los premios se administran en la pestaña <b>Recompensas</b>: imagen, puntos, límites y quién los ve.</p></div>' +
     '<div class="err-t" id="pgErr" role="alert"></div><button class="btn">Guardar programa</button>' +
     '<p class="muted small" style="line-height:1.5">Cambiar de modalidad no borra nada: los clientes conservan sus sellos y sus puntos, y cada uno se usa según la modalidad activa.</p></form>' +     '<h2 class="mt" id="s-niveles">Niveles de clientes</h2><form data-f="niveles" class="card stack" novalidate>' +
     '<p class="muted small">Categorías según lo que cada cliente acumula en total. Cambian solas y canjear premios no las baja. Puedes usar los nombres y la cantidad que quieras.</p>' +
@@ -1268,8 +1287,8 @@ function vPanel(tabActual) {
     '<details><summary>Datos de ejemplo para una demostración</summary><div class="row mt"><button type="button" class="btn sec" data-a="demo">Cargar clientes de ejemplo</button><button type="button" class="btn sec" data-a="borrar">Borrar todos los clientes</button></div></details></form>' + '<details class="mt"><summary>Respaldo y datos</summary><div class="card stack mt"><div class="row">' +
     '<button class="btn sec" data-a="csv">Exportar clientes (Excel/CSV)</button><button class="btn sec" data-a="json">Descargar respaldo</button>' +
     '<label class="btn sec" style="cursor:pointer">Restaurar respaldo<input id="imp" type="file" accept="application/json" hidden></label></div></div></details>';
-  var cuerpo = { inicio: pInicio, clientes: pClientes, programa: pPrograma, tienda: pTienda, mensajes: pMensajes(), ajustes: pAjustes.replace('<details class="mt"><summary>Respaldo y datos</summary>', pEquipo + '<details class="mt"><summary>Respaldo y datos</summary>') }[tab];
-  var titulo = { inicio: 'Resumen', clientes: 'Clientes', programa: 'Programa', tienda: 'Mi tienda', mensajes: 'Mensajes', ajustes: 'Ajustes' }[tab];
+  var cuerpo = { inicio: pInicio, clientes: pClientes, recompensas: pRecompensas(), programa: pPrograma, tienda: pTienda, mensajes: pMensajes(), ajustes: pAjustes.replace('<details class="mt"><summary>Respaldo y datos</summary>', pEquipo + '<details class="mt"><summary>Respaldo y datos</summary>') }[tab];
+  var titulo = { inicio: 'Resumen', clientes: 'Clientes', recompensas: 'Recompensas', programa: 'Programa', tienda: 'Mi tienda', mensajes: 'Mensajes', ajustes: 'Ajustes' }[tab];
   app.innerHTML = '<h1>' + titulo + '</h1>' + (tab === 'inicio' ? '<p class="lead">Versión de prueba: los datos se guardan solo en este navegador.</p>' : '<p class="lead"></p>') + bar + cuerpo;
   dPreview(); retornoHint();
 }
@@ -1481,7 +1500,7 @@ var actions = {
   plantillapriv: function () { var t = $('#pt-leg'); if (t) t.value = PLANTILLA_PRIV; toast('Plantilla cargada: revísala y guarda'); },
   plantillacond: function () { var t = $('#pt-con'); if (t) t.value = PLANTILLA_COND; toast('Plantilla cargada: revísala y guarda'); },
   ptab: function (b) { ptabC = b.dataset.t; vPortal(portalId); window.scrollTo(0, 0); },
-  tab: function (b) { vPanel(b.dataset.t); window.scrollTo(0, 0); },
+  tab: function (b) { if (b.dataset.t === 'recompensas') RW.v = 'lista'; vPanel(b.dataset.t); window.scrollTo(0, 0); },
   ocultarpasos: function () { S.config.pasosOculto = true; save(); vPanel(); },
   abrir: function (b) { sessionStorage.setItem('preq', b.dataset.id); location.hash = '#/caja'; },
   modo: function (b) {
@@ -1699,6 +1718,133 @@ app.addEventListener('change', function (e) {
     rd.readAsDataURL(t.files[0]);
   }
 });
+
+/* ---------- Análisis ---------- */
+function pct(x) { return Math.round(x * 100) + '%'; }
+function anCalc(d) {
+  var hasta = new Date(), desde = new Date(hasta.getTime() - d * 864e5), ant = new Date(desde.getTime() - d * 864e5), A = { act: 0, actAnt: 0, rep: 0, redC: 0, ptsG: 0, ptsE: 0, ventas: 0, canj: 0, compras: 0, top: {}, loc: {}, porDia: {}, cpd: {}, saldo: 0 }, P = esP();
+  S.clientes.forEach(function (c) {
+    var a = false, aa = false, n = 0, cj = false;
+    c.historial.forEach(function (h) {
+      var f = new Date(h.f), k = String(h.f).slice(0, 10);
+      if (f >= ant && f < desde && (h.t === 'compra' || h.t === 'canje')) aa = true;
+      if (f < desde) return;
+      if (h.t === 'compra') { a = true; n++; A.compras++; A.ventas += h.monto || 0; A.ptsE += h.puntos || 0; A.cpd[k] = (A.cpd[k] || 0) + 1; }
+      else if (h.t === 'ajuste' && h.puntos > 0) A.ptsE += h.puntos;
+      else if (h.t === 'canje') { a = true; cj = true; A.redC++; A.ptsG += h.puntos || 0; A.porDia[k] = (A.porDia[k] || 0) + 1; A.top[h.nota || 'Premio'] = (A.top[h.nota || 'Premio'] || 0) + 1; var sc = h.suc || 'Principal'; A.loc[sc] = (A.loc[sc] || 0) + 1; }
+    });
+    if (a) A.act++; if (aa) A.actAnt++; if (n >= 2) A.rep++; if (cj) A.canj++;
+    A.saldo += P ? pts(c) : llenos(c);
+  });
+  var tot = S.clientes.length;
+  A.tot = tot; A.avg = tot ? A.saldo / tot : 0;
+  A.tasa = P ? (A.ptsE > 0 ? Math.min(1, A.ptsG / A.ptsE) : 0) : (A.redC + S.clientes.reduce(function (a, c) { return a + prem(c); }, 0) > 0 ? A.redC / (A.redC + S.clientes.reduce(function (a, c) { return a + prem(c); }, 0)) : 0);
+  A.dias = []; for (var i = d - 1; i >= 0; i--) { var dd = new Date(hasta.getTime() - i * 864e5), k2 = dd.toISOString().slice(0, 10); A.dias.push({ k: k2, l: dd.getDate() + '/' + (dd.getMonth() + 1), c: A.porDia[k2] || 0, v: A.cpd[k2] || 0 }); }
+  return A;
+}
+function barras(arr, campo, etiqueta) {
+  var W = 600, H = 150, mx = Math.max(1, Math.max.apply(null, arr.map(function (x) { return x[campo]; }))), bw = W / arr.length, out = '';
+  arr.forEach(function (x, i) {
+    var h = Math.round((x[campo] / mx) * (H - 34));
+    out += '<rect x="' + (i * bw + bw * 0.15).toFixed(1) + '" y="' + (H - 22 - h) + '" width="' + (bw * 0.7).toFixed(1) + '" height="' + Math.max(h, x[campo] ? 2 : 0) + '" rx="2" fill="var(--accent)" opacity="' + (x[campo] ? 1 : 0.15) + '"><title>' + x.l + ': ' + x[campo] + '</title></rect>';
+    if (arr.length <= 14 || i % Math.ceil(arr.length / 7) === 0) out += '<text x="' + (i * bw + bw / 2).toFixed(1) + '" y="' + (H - 6) + '" font-size="10" text-anchor="middle" fill="var(--muted)">' + x.l + '</text>';
+  });
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="' + etiqueta + '">' + '<line x1="0" y1="' + (H - 22) + '" x2="' + W + '" y2="' + (H - 22) + '" stroke="var(--line)"/>' + out + '</svg>';
+}
+function topLista(o) {
+  var l = Object.keys(o).map(function (k) { return [k, o[k]]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 5);
+  return l.length ? '<div class="list">' + l.map(function (x) { return '<div><span>' + esc(x[0]) + '</span><b>' + x[1] + '</b></div>'; }).join('') + '</div>' : '<p class="muted small">Aún no hay canjes en este período.</p>';
+}
+function anPeriodo() { return Number(sessionStorage.getItem('anp')) || 30; }
+function anHtml() {
+  var d = anPeriodo(), A = anCalc(d), P = esP(), dl = A.act - A.actAnt, k = function (v, t, x) { return '<div class="card kpi"><strong>' + v + '</strong><span>' + t + '</span>' + (x ? '<small class="muted">' + x + '</small>' : '') + '</div>'; };
+  return '<div class="row" style="justify-content:space-between;align-items:center"><h2 class="mt" style="margin:0" id="s-analisis">Análisis de fidelización</h2><div class="row">' + [7, 30, 90].map(function (n) { return '<button type="button" class="btn small ' + (n === d ? '' : 'sec') + '" data-a="anp" data-d="' + n + '">' + n + ' días</button>'; }).join('') + '</div></div>' +
+    '<div class="kpis" style="margin-top:12px">' +
+    k(A.act, 'Contactos activos', (A.tot ? pct(A.act / A.tot) + ' del total' : '') + (A.actAnt || A.act ? ' · ' + (dl >= 0 ? '+' : '') + dl + ' vs período anterior' : '')) +
+    k(A.tot ? pct(A.rep / A.tot) : '0%', 'Participación repetida', 'Clientes con 2 o más compras') +
+    k(pct(A.tasa), 'Tasa de redención', P ? 'Puntos canjeados de los emitidos' : 'Premios canjeados de los ganados') +
+    k(P ? Math.round(A.avg) : A.avg.toFixed(1), P ? 'Saldo promedio (puntos)' : 'Sellos promedio por cliente') +
+    k(P ? A.saldo : A.saldo, P ? 'Puntos pendientes de canjear' : 'Sellos acumulados') +
+    k(A.redC, 'Redenciones', P ? A.ptsG + ' puntos gastados · ' + A.canj + ' contactos' : A.canj + ' contactos') +
+    k(fq(A.ventas), 'Ventas con tarjeta', A.compras + ' compras') + '</div>' +
+    '<div class="card stack"><h2>Canjes por día</h2><p class="muted small">Premios canjeados en los últimos ' + d + ' días</p>' + barras(A.dias, 'c', 'Canjes por día') + '</div>' +
+    '<div class="card stack mt"><h2>Compras por día</h2>' + barras(A.dias, 'v', 'Compras por día') + '</div>' +
+    '<div class="grid2 mt"><div class="card"><h2>Premios más canjeados</h2>' + topLista(A.top) + '</div><div class="card"><h2>Ubicaciones con más canjes</h2>' + topLista(A.loc) + '</div></div>';
+}
+
+/* ---------- Recompensas ---------- */
+var RW = { v: 'lista', id: null, sub: 'info', tipo: '' };
+function rwImgOk(v) { return /^data:image\/(png|jpeg|webp);base64,/.test(v || ''); }
+function rwThumb(r, sz) { return '<span style="width:' + sz + 'px;height:' + sz + 'px;border-radius:12px;background:var(--line);display:inline-flex;align-items:center;justify-content:center;overflow:hidden;flex:none;color:var(--muted)">' + (rwImgOk(r.img) ? '<img alt="" src="' + r.img + '" style="width:100%;height:100%;object-fit:cover">' : svgP(r.tipo === 'digital' ? MBLQ.qr[1] : ICONOS.regalo, Math.round(sz / 2))) + '</span>'; }
+function rwGet() { return (S.config.pts.premios || []).filter(function (r) { return r.id === RW.id; })[0]; }
+function rwHtml() {
+  var P = esP(), h = '';
+  if (!P) return '<p class="lead">Estás en modo <b>sellos</b>: el premio es <b>' + esc(S.config.premio) + '</b> y se cambia en Programa.</p><div class="card stack"><p class="muted small">El catálogo de recompensas (con imagen, puntos, límites y visibilidad por nivel) funciona cuando el programa premia con <b>puntos por monto</b>.</p><button type="button" class="btn" data-a="modo" data-m="puntos">Cambiar a puntos por monto</button></div>' + rwKpis();
+  premiosPts();
+  if (RW.v === 'tipo') {
+    return '<div class="stack"><button type="button" class="btn small sec" data-a="rwlista" style="align-self:flex-start">← Recompensas</button><div class="card stack"><h2>Elige el tipo de recompensa</h2><p class="muted small">¿Qué tipo de recompensa quieres crear?</p><div class="tpls" style="grid-template-columns:repeat(2,1fr)">' +
+      [['fisica', 'Recompensa física', 'Se canjea en la tienda: un producto, servicio o descuento.', ICONOS.regalo], ['digital', 'Recompensa digital', 'Genera un código único al canjear, como un cupón.', MBLQ.qr[1]]].map(function (t) { return '<button type="button" class="tpl' + (RW.tipo === t[0] ? ' on' : '') + '" data-a="rwtipo" data-t="' + t[0] + '" style="' + (RW.tipo === t[0] ? 'border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset' : '') + '"><span class="tpl-p">' + svgP(t[3], 26) + '</span><b>' + t[1] + '</b><span class="muted small">' + t[2] + '</span></button>'; }).join('') +
+      '</div><button type="button" class="btn" data-a="rwsig"' + (RW.tipo ? '' : ' disabled') + '>Siguiente paso</button></div></div>';
+  }
+  if (RW.v === 'info') {
+    return '<div class="stack"><button type="button" class="btn small sec" data-a="rwtipoir" style="align-self:flex-start">← Tipo</button><form data-f="rwnuevo" class="card stack"><h2>Información</h2><p class="muted small">Ponle nombre, los puntos que cuesta y una imagen.</p><div class="field"><label for="rw-n">Nombre</label><input id="rw-n" maxlength="60"></div><div class="field"><label for="rw-p">Puntos requeridos</label><input id="rw-p" type="number" min="1" step="1" inputmode="numeric" value="100"></div><div class="field"><label for="rw-i">Imagen (opcional)</label><input id="rw-i" type="file" accept="image/*" style="height:auto;padding:10px 14px"></div><div class="err-t" id="rwErr" role="alert"></div><button class="btn">Crear</button></form></div>';
+  }
+  if (RW.v === 'det') {
+    var r = rwGet(); if (!r) { RW.v = 'lista'; return rwHtml(); }
+    var subs = [['info', 'Información'], ['red', 'Redenciones'], ['vis', 'Visibilidad'], ['lim', 'Límites']], body = '';
+    if (RW.sub === 'info') body = '<form data-f="rwedit" class="card stack"><div class="field"><label>Imagen</label><div class="row" style="align-items:center">' + rwThumb(r, 64) + '<input id="rw-i" type="file" accept="image/*" style="height:auto;padding:10px 14px">' + (rwImgOk(r.img) ? '<button type="button" class="btn small sec" data-a="rwquitarimg">Quitar</button>' : '') + '</div></div>' +
+      '<div class="field"><label for="rw-n">Título</label><input id="rw-n" maxlength="60" value="' + esc(r.n) + '"></div><div class="field"><label for="rw-d">Descripción</label><textarea id="rw-d" rows="2">' + esc(r.d || '') + '</textarea></div>' +
+      '<div class="row"><div class="field"><label for="rw-p">Puntos requeridos</label><input id="rw-p" type="number" min="1" step="1" value="' + r.pts + '"></div><div class="field"><label for="rw-c">Precio de coste (Q, opcional)</label><input id="rw-c" type="number" min="0" step="any" value="' + (r.costo || '') + '"></div></div>' +
+      '<div class="field"><label for="rw-a">Canje</label><select id="rw-a"><option value="no"' + (!r.anticipado ? ' selected' : '') + '>Canjear al recogerlo (en caja)</option><option value="si"' + (r.anticipado ? ' selected' : '') + '>Reembolsable por adelantado (desde el portal)</option></select><span class="muted small">El canje por adelantado necesita que los datos estén en la nube; mientras tanto el canje se hace en caja.</span></div><div class="err-t" id="rwErr" role="alert"></div><button class="btn">Guardar cambios</button></form>';
+    else if (RW.sub === 'red') {
+      var rows = []; S.clientes.forEach(function (c) { c.historial.forEach(function (x) { if (x.t === 'canje' && (x.rid === r.id || (!x.rid && x.nota === r.n))) rows.push({ c: c, x: x }); }); });
+      rows.sort(function (a, b) { return new Date(b.x.f) - new Date(a.x.f); });
+      body = '<div class="card stack"><h2>Redenciones <span class="pill">' + rows.length + '</span></h2>' + (rows.length ? '<div class="list">' + rows.slice(0, 60).map(function (q) { return '<div><span><b>' + esc(q.c.nombre) + '</b><span class="muted small" style="display:block">' + fmt(q.x.f) + (q.x.suc ? ' · ' + esc(q.x.suc) : '') + (q.x.cajero ? ' · ' + esc(q.x.cajero) : '') + (q.x.codigo ? ' · código ' + esc(q.x.codigo) : '') + '</span></span><span class="muted small">' + (q.x.puntos || r.pts) + ' pts</span></div>'; }).join('') + '</div>' : '<p class="muted small">Todavía nadie la ha canjeado.</p>') + '</div>';
+    } else if (RW.sub === 'vis') {
+      var nl = (nivelesLista() || []).map(function (x) { return x.n; });
+      body = '<form data-f="rwvis" class="card stack"><h2>Quién la ve</h2><p class="muted small">Sin marcar = la ven todos. Si marcas niveles, solo esos clientes la ven y pueden canjearla.</p>' + (S.config.niveles.activo && nl.length ? nl.map(function (n) { return '<label class="row" style="align-items:center;gap:10px;justify-content:flex-start"><input type="checkbox" name="rw-niv" value="' + esc(n) + '"' + ((r.niveles || []).indexOf(n) >= 0 ? ' checked' : '') + ' style="width:auto;height:auto"> ' + esc(n) + '</label>'; }).join('') : '<p class="muted small">Activa los niveles en Programa para limitar por nivel.</p>') + '<button class="btn">Guardar</button></form>';
+    } else {
+      body = '<form data-f="rwlim" class="card stack"><h2>Límites</h2><div class="row"><div class="field"><label for="rw-lc">Máximo por cliente (0 = sin límite)</label><input id="rw-lc" type="number" min="0" step="1" value="' + (r.limCli || 0) + '"></div><div class="field"><label for="rw-lt">Máximo en total (0 = sin límite)</label><input id="rw-lt" type="number" min="0" step="1" value="' + (r.limTotal || 0) + '"></div></div><p class="muted small">Ya se canjeó ' + rwCanjes(r) + ' ' + (rwCanjes(r) === 1 ? 'vez' : 'veces') + '.</p><button class="btn">Guardar</button></form>';
+    }
+    return '<div class="stack"><button type="button" class="btn small sec" data-a="rwlista" style="align-self:flex-start">← Todas las recompensas</button>' +
+      '<div class="card" style="display:flex;gap:14px;align-items:center">' + rwThumb(r, 56) + '<div style="flex:1"><b style="font-size:18px">' + esc(r.n) + '</b><div class="muted small">' + (r.tipo === 'digital' ? 'Recompensa digital' : 'Recompensa física') + ' · ' + r.pts + ' puntos</div></div><span class="pill ' + (r.activa === false ? '' : 'ok') + '">' + (r.activa === false ? 'Inactiva' : 'Activa') + '</span></div>' +
+      '<div class="tabs">' + subs.map(function (t) { return '<button type="button" class="tab' + (RW.sub === t[0] ? ' on' : '') + '" data-a="rwsub" data-s="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>' + body +
+      '<div class="card stack"><h2>Zona de peligro</h2><div class="row"><button type="button" class="btn sec" data-a="rwtoggle">' + (r.activa === false ? 'Activar' : 'Desactivar') + '</button><button type="button" class="btn sec" data-a="rwborrar" style="color:var(--err,#b3261e)">Borrar</button></div></div></div>';
+  }
+  var l = (S.config.pts.premios || []).slice().sort(function (a, b) { return a.pts - b.pts; });
+  return '<div class="row" style="justify-content:space-between;align-items:center"><p class="lead" style="margin:0">Los premios que tus clientes cambian por puntos.</p><button type="button" class="btn" data-a="rwnueva">+ Nueva recompensa</button></div>' + rwKpis() +
+    '<h2 class="mt">Todas las recompensas</h2>' + (l.length ? '<div class="card"><div class="list">' + l.map(function (r) { return '<div style="gap:12px"><span style="display:flex;gap:12px;align-items:center;flex:1">' + rwThumb(r, 44) + '<span><b>' + esc(r.n) + '</b><span class="muted small" style="display:block">' + r.pts + ' puntos · ' + (r.tipo === 'digital' ? 'digital' : 'física') + ' · ' + rwCanjes(r) + ' canjes' + (r.activa === false ? ' · inactiva' : '') + '</span></span></span><button type="button" class="btn small sec" data-a="rwabrir" data-id="' + esc(r.id) + '">Abrir</button></div>'; }).join('') + '</div></div>' : '<p class="muted small">Aún no hay recompensas. Crea la primera.</p>');
+}
+function rwKpis() {
+  var A = anCalc(30), k = function (v, t, x) { return '<div class="card kpi"><strong>' + v + '</strong><span>' + t + '</span>' + (x ? '<small class="muted">' + x + '</small>' : '') + '</div>'; };
+  return '<div class="kpis mt">' + k(A.redC, 'Redenciones', 'Últimos 30 días') + k(A.ptsG, 'Puntos gastados', 'Puntos que los clientes canjearon') + k(A.canj, 'Contactos que canjean', 'Clientes que canjearon un premio') + k(A.compras ? fq(A.ventas) : '—', 'Ventas con tarjeta', A.compras ? A.compras + ' compras' : 'Aún sin compras') + '</div>' +
+    '<div class="card stack"><h2>Canjes por día</h2>' + barras(A.dias, 'c', 'Canjes por día') + '</div>' + '<div class="grid2 mt"><div class="card"><h2>Premios más canjeados</h2>' + topLista(A.top) + '</div><div class="card"><h2>Ubicaciones principales</h2>' + topLista(A.loc) + '</div></div>';
+}
+function pRecompensas() { return '<div id="rwApp">' + rwHtml() + '</div>'; }
+function rwRender() { var e = $('#rwApp'); if (e) e.innerHTML = rwHtml(); }
+function rwImg(file, cb) {
+  var rd = new FileReader();
+  rd.onload = function () { var im = new Image(); im.onload = function () { var k = Math.min(1, 400 / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); cb(cv.toDataURL('image/jpeg', 0.8)); }; im.onerror = function () { toast('No se pudo leer esa imagen'); }; im.src = rd.result; };
+  rd.readAsDataURL(file);
+}
+var RWIMG = '';
+Object.assign(actions, {
+  anp: function (b) { sessionStorage.setItem('anp', b.dataset.d); vPanel(); },
+  rwlista: function () { RW.v = 'lista'; rwRender(); },
+  rwnueva: function () { RW.v = 'tipo'; RW.tipo = ''; RWIMG = ''; rwRender(); },
+  rwtipo: function (b) { RW.tipo = b.dataset.t; rwRender(); },
+  rwtipoir: function () { RW.v = 'tipo'; rwRender(); },
+  rwsig: function () { if (RW.tipo) { RW.v = 'info'; rwRender(); } },
+  rwabrir: function (b) { RW.id = b.dataset.id; RW.v = 'det'; RW.sub = 'info'; rwRender(); window.scrollTo(0, 0); },
+  rwsub: function (b) { RW.sub = b.dataset.s; rwRender(); },
+  rwtoggle: function () { var r = rwGet(); r.activa = r.activa === false; save(); rwRender(); toast(r.activa ? 'Recompensa activada' : 'Recompensa desactivada'); },
+  rwborrar: function () { var r = rwGet(); if (!confirm('¿Borrar «' + r.n + '»? Los canjes anteriores se conservan en el historial.')) return; S.config.pts.premios = S.config.pts.premios.filter(function (x) { return x.id !== r.id; }); save(); RW.v = 'lista'; rwRender(); },
+  rwquitarimg: function () { rwGet().img = ''; save(); rwRender(); }
+});
+app.addEventListener('change', function (e) {
+  if (e.target.id !== 'rw-i' || !e.target.files[0]) return;
+  rwImg(e.target.files[0], function (u) { if (RW.v === 'det') { rwGet().img = u; save(); rwRender(); } else { RWIMG = u; toast('Imagen lista'); } });
+});
 function onAct(e) {
   var b = e.target.closest('[data-a]');
   if (b && actions[b.dataset.a]) actions[b.dataset.a](b, e);
@@ -1778,6 +1924,21 @@ app.addEventListener('submit', function (e) {
     stopScan();
     cur = find($('#q').value); curDin = dynState === 1;
     showRes(cur ? '' : (dynState === 2 ? 'Código vencido: pídele al cliente que lo actualice' : 'No se encontró ese cliente'), !cur);
+  } else if (k === 'rwnuevo') {
+    var rn = $('#rw-n').value.trim(), rp = Math.floor(Number($('#rw-p').value)), re = $('#rwErr');
+    if (!rn) { re.textContent = 'Escribe el nombre'; return; }
+    if (!(rp >= 1)) { re.textContent = 'Los puntos deben ser 1 o más'; return; }
+    var nr = { id: rwId(), n: rn, d: '', pts: rp, img: RWIMG, tipo: RW.tipo || 'fisica', costo: 0, anticipado: false, niveles: [], limCli: 0, limTotal: 0, activa: true };
+    S.config.pts.premios = (S.config.pts.premios || []).concat([nr]); marca('programa'); save(); RW.id = nr.id; RW.v = 'det'; RW.sub = 'info'; RWIMG = ''; rwRender(); toast('Recompensa creada');
+  } else if (k === 'rwedit') {
+    var r1 = rwGet(), n1 = $('#rw-n').value.trim(), p1 = Math.floor(Number($('#rw-p').value)), e1 = $('#rwErr');
+    if (!n1) { e1.textContent = 'Escribe el nombre'; return; }
+    if (!(p1 >= 1)) { e1.textContent = 'Los puntos deben ser 1 o más'; return; }
+    r1.n = n1; r1.d = $('#rw-d').value.trim(); r1.pts = p1; r1.costo = Math.max(0, Number($('#rw-c').value) || 0); r1.anticipado = $('#rw-a').value === 'si'; save(); rwRender(); toast('Cambios guardados');
+  } else if (k === 'rwvis') {
+    rwGet().niveles = Array.prototype.map.call(document.querySelectorAll('input[name=rw-niv]:checked'), function (i) { return i.value; }); save(); toast('Visibilidad guardada');
+  } else if (k === 'rwlim') {
+    var r2 = rwGet(); r2.limCli = Math.max(0, Math.floor(Number($('#rw-lc').value) || 0)); r2.limTotal = Math.max(0, Math.floor(Number($('#rw-lt').value) || 0)); save(); rwRender(); toast('Límites guardados');
   } else if (k === 'programa') {
     var pe = $('#pgErr'), modo = S.config.modo, nuevo = { modo: modo };
     if (modo === 'sellos') {
@@ -1788,12 +1949,10 @@ app.addEventListener('submit', function (e) {
       nuevo.meta = mt2; nuevo.premio = $('#pg-pre').value.trim(); nuevo.minimo = mn;
     } else {
       var g2 = Number($('#pg-gasto').value), pp2 = Math.floor(Number($('#pg-pp').value)), v2 = Number($('#pg-val').value);
-      var cat = lineas($('#pg-cat').value).map(function (l) { var i = l.lastIndexOf('|'); return i < 0 ? null : { n: l.slice(0, i).trim(), pts: Math.floor(Number(l.slice(i + 1))) }; }).filter(function (r) { return r && r.n && r.pts > 0; });
       if (!(g2 > 0)) { pe.textContent = 'Los quetzales por bloque deben ser mayores que 0'; return; }
       if (!(pp2 >= 1)) { pe.textContent = 'Los puntos por bloque deben ser 1 o más'; return; }
       if (!(v2 >= 0)) { pe.textContent = 'El valor del punto no puede ser negativo'; return; }
-      if (!cat.length) { pe.textContent = 'Agrega al menos un premio con el formato: Nombre | puntos'; return; }
-      nuevo.pts = { gasto: g2, puntos: pp2, valor: v2, premios: cat };
+      nuevo.pts = { gasto: g2, puntos: pp2, valor: v2, premios: S.config.pts.premios || [] };
     }
     Object.assign(S.config, nuevo); marca('programa'); save(); toast('Programa guardado'); vPanel();
   } else if (k === 'niveles') {
