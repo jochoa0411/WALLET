@@ -88,17 +88,18 @@ input[type=date]{-webkit-appearance:none;appearance:none;min-height:48px;text-al
 .stamps{display:flex;gap:8px;flex-wrap:wrap}
 .stamp{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-size:15px;flex:none}
 .stamp.on{background:var(--accent);color:var(--on,#fff)}
-.stamp.emo{font-size:24px;font-family:system-ui,-apple-system,'Apple Color Emoji','Segoe UI Emoji',sans-serif}
-.stamp.emo.on{background:color-mix(in srgb,var(--accent) 22%,#fff)}
-.stamp.emo.off{filter:grayscale(1);opacity:.42}
-.stamp.emo.gift{background:transparent}
+.stamp.ico.off{color:var(--muted)}
+.stamp.ico.off svg{opacity:.5}
+.stamp.ico.gift{background:transparent}
+.stamp.img img{width:30px;height:30px;object-fit:contain;display:block}
+.stamp.img.on{background:#fff;border:1px solid var(--line)}
+.stamp.img.off img{filter:grayscale(1);opacity:.4}
 .band{margin:0 -22px;padding:16px 22px;background-size:cover;background-position:center;position:relative;background-color:var(--line)}
 .band::before{content:'';position:absolute;inset:0;background:rgba(0,0,0,.3)}
 .band>*{position:relative}
 .band .stamp.off{border-color:rgba(255,255,255,.85);color:#fff}
 .band .stamp.gift{border-color:#fff;color:#fff;background:transparent}
-.band .stamp.emo.on{background:rgba(255,255,255,.92)}
-.band .stamp.emo.off{opacity:.6}
+.band .stamp.img.on{background:rgba(255,255,255,.92)}
 .band.hero{height:130px;padding:0}
 .band.hero::before{display:none}
 .stamp.off{background:transparent;border:1.5px dashed var(--field);color:var(--muted);font-family:var(--serif)}
@@ -158,7 +159,7 @@ document.addEventListener('DOMContentLoaded', function () {
 var KEY = 'lealtad.v1';
 var DEF = {
   config: {
-    negocio: 'Nail Studio', acento: '#A8475F', fondo: '#FBF1EE', fuente: 'serif', sello: 'corazon', logo: '', logoTam: 'm', logoNombre: true, fondoImg: '', fondoVelo: 55, tarjeta: '', banda: '', meta: 5, premio: 'Un diseño de uñas gratis', meses: 12, pin: '1234',
+    negocio: 'Nail Studio', acento: '#A8475F', fondo: '#FBF1EE', fuente: 'serif', sello: 'corazon', logo: '', logoTam: 'm', logoNombre: true, fondoImg: '', fondoVelo: 55, tarjeta: '', banda: '', selloImg: '', meta: 5, premio: 'Un diseño de uñas gratis', meses: 12, pin: '1234',
     aviso: 'Acepto el aviso de privacidad y que se use mi información para mi programa de recompensas y promociones.',
     niveles: { activo: true, metrica: 'visitas', lista: [
       { n: 'Inicial', desde: 0, b: '', mult: 1 }, { n: 'Bronce', desde: 5, b: '', mult: 1 },
@@ -370,7 +371,23 @@ function tarjTema() {
   var t = S.config.tarjeta, dk = lum(t) < 0.35;
   return { bg: t, dk: dk, tx: dk ? '#FFFFFF' : '#1D1D1F', mu: dk ? 'rgba(255,255,255,.68)' : 'rgba(29,29,31,.62)', ln: dk ? 'rgba(255,255,255,.2)' : 'rgba(0,0,0,.14)' };
 }
-var SELLOS_E = { cafe: '☕', burger: '🍔', regalo: '🎁', unas: '💅', prenda: '👕', pizza: '🍕' };
+var ICONOS = {
+  cafe: '<path d="M10 2v2"/><path d="M14 2v2"/><path d="M6 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/>',
+  burger: '<path d="M5 11a7 6 0 0 1 14 0z"/><path d="M3 15h18"/><path d="M4 19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1z"/><path d="M8 13h.01"/>',
+  pizza: '<path d="M15 11h.01"/><path d="M11 15h.01"/><path d="M16 16h.01"/><path d="m2 16 20 6-6-20A20 20 0 0 0 2 16"/><path d="M5.71 17.11a17.04 17.04 0 0 1 11.4-11.4"/>',
+  regalo: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/>',
+  unas: '<rect x="6" y="11" width="12" height="10" rx="3"/><path d="M9.5 11V8h5v3"/><path d="M11 8V3h2v5"/><path d="M9 15h3"/>',
+  prenda: '<path d="M20.4 3.5 16 2a4 4 0 0 1-8 0L3.6 3.5a2 2 0 0 0-1.3 2.2l.6 3.5a1 1 0 0 0 1 .8H6v10a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V10h2.1a1 1 0 0 0 1-.8l.6-3.5a2 2 0 0 0-1.3-2.2z"/>',
+  tijeras: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9"/><path d="M14.5 14.5 20 20"/><path d="M8.1 8.1 12 12"/>',
+  corona: '<path d="m2 6 5 5 5-7 5 7 5-5-2 13H4z"/><path d="M4 22h16"/>',
+  helado: '<path d="m7 11 4.1 10.3a1 1 0 0 0 1.8 0L17 11"/><path d="M17 7a5 5 0 0 0-10 0"/><path d="M17 7a2 2 0 0 1 0 4H7a2 2 0 0 1 0-4"/>',
+  gema: '<path d="M6 3h12l4 6-10 13L2 9z"/><path d="M11 3 8 9l4 13 4-13-3-6"/><path d="M2 9h20"/>'
+};
+var ICO_N = { cafe: 'Café', burger: 'Hamburguesa', pizza: 'Pizza', regalo: 'Regalo', unas: 'Uñas', prenda: 'Ropa', tijeras: 'Tijeras', corona: 'Corona', helado: 'Helado', gema: 'Joya' };
+function icoSvg(n, sz, col, xmlns) { return '<svg ' + (xmlns ? 'xmlns="http://www.w3.org/2000/svg" ' : '') + 'width="' + sz + '" height="' + sz + '" viewBox="0 0 24 24" fill="none" stroke="' + (col || 'currentColor') + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONOS[n] + '</svg>'; }
+function esIco() { return !!ICONOS[S.config.sello]; }
+function propioOk() { return S.config.sello === 'propio' && /^data:image\/(png|jpeg|webp);base64,/.test(S.config.selloImg || ''); }
+function giftIco() { return S.config.sello === 'regalo' ? 'corona' : 'regalo'; }
 function passAttr() {
   var T = tarjTema(), cl = ' ' + (S.config.logo ? (S.config.logoTam === 'xl' ? 'xl' : S.config.logoTam === 'l' ? 'lg' : '') : ''), sty = '';
   if (T) sty += '--panel:' + T.bg + ';--text:' + T.tx + ';--muted:' + T.mu + ';--line:' + T.ln + ';--field:' + T.ln + ';color:' + T.tx + ';background:' + T.bg + ';';
@@ -506,10 +523,17 @@ function cargaImg(src, f) {
   if (!src) return f(null);
   var i = new Image(); i.onload = function () { f(i); }; i.onerror = function () { f(null); }; i.src = src;
 }
-function cardPng(c, cb) {
-  cargaImg(S.config.logo, function (im) { cargaImg(fondoOk() ? S.config.fondoImg : '', function (bg) { cargaImg(bandaOk() ? S.config.banda : '', function (bd) { drawCard(c, cb, im, bg, bd); }); }); });
+function cargaIcos(bd, f) {
+  var band = bd && !esP();
+  if (propioOk()) return cargaImg(S.config.selloImg, function (i) { f(i ? { on: i, off: i, prop: true } : null); });
+  if (!esIco()) return f(null);
+  var U = function (n, col) { return 'data:image/svg+xml;utf8,' + encodeURIComponent(icoSvg(n, 48, col, true)); }, T = tarjTema(), n = S.config.sello;
+  cargaImg(U(n, onAcc()), function (a) { cargaImg(U(n, band ? '#FFFFFF' : (T ? T.tx : '#7A5F5B')), function (b) { cargaImg(U(giftIco(), band ? '#FFFFFF' : S.config.acento), function (g) { f({ on: a, off: b, gift: g }); }); }); });
 }
-function drawCard(c, cb, im, bg, bd) {
+function cardPng(c, cb) {
+  cargaImg(S.config.logo, function (im) { cargaImg(fondoOk() ? S.config.fondoImg : '', function (bg) { cargaImg(bandaOk() ? S.config.banda : '', function (bd) { cargaIcos(bd, function (ic) { drawCard(c, cb, im, bg, bd, ic); }); }); }); });
+}
+function drawCard(c, cb, im, bg, bd, ic) {
   if (typeof window.qrcode !== 'function') { toast('No cargó el generador de QR. Revisa la conexión'); return; }
   var W = 720, H = 1040 + (bd ? (esP() ? 190 : 60) : 0), cv = document.createElement('canvas'), T = tarjTema(), TX = T ? T.tx : TX, MU = T ? T.mu : MU, LN = T ? T.ln : LN, DS = T ? 'rgba(255,255,255,.55)' : '#B89A94', ON = onAcc();
   cv.width = W; cv.height = H;
@@ -556,7 +580,7 @@ function drawCard(c, cb, im, bg, bd) {
     }
   }
   // sellos
-  var m = S.config.meta, per = Math.min(m, 6), rows = Math.ceil(m / per), R = 40, gap = 20, rowsH = rows * (2 * R + gap) - gap, bt = 250, sy = bd && !esP() ? bt + 26 : 245, em = SELLOS_E[S.config.sello], y;
+  var m = S.config.meta, per = Math.min(m, 6), rows = Math.ceil(m / per), R = 40, gap = 20, rowsH = rows * (2 * R + gap) - gap, bt = 250, sy = bd && !esP() ? bt + 26 : 245, y;
   function cover(img, a, b, w, h) { x.save(); x.beginPath(); x.rect(a, b, w, h); x.clip(); var k = Math.max(w / img.width, h / img.height), dw = img.width * k, dh = img.height * k; x.drawImage(img, a + (w - dw) / 2, b + (h - dh) / 2, dw, dh); x.restore(); }
   if (bd) {
     var bh2 = esP() ? 140 : rowsH + 52;
@@ -568,10 +592,13 @@ function drawCard(c, cb, im, bg, bd) {
   for (var i = 0; i < (esP() ? 0 : m); i++) {
     var col = i % per, row = Math.floor(i / per), cx = 80 + R + col * (2 * R + gap), cy = sy + R + row * (2 * R + gap), full = i < llenos(c), last = i === m - 1;
     x.beginPath(); x.arc(cx, cy, R, 0, 7); x.textAlign = 'center';
-    if (em) {
-      if (full) { x.fillStyle = onBand ? 'rgba(255,255,255,.92)' : 'rgba(' + hexRgb(acc) + ',.22)'; x.fill(); x.font = '38px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; x.fillStyle = '#000'; x.fillText(em, cx, cy + 3); }
+    if (ic) {
+      var sz = ic.prop ? 44 : 34, ho = sz / 2;
+      if (full) { x.fillStyle = ic.prop ? 'rgba(255,255,255,.95)' : acc; x.fill(); x.drawImage(ic.on, cx - ho, cy - ho, sz, sz); }
+      else if (last && ic.gift) { x.setLineDash([8, 7]); x.lineWidth = 2.5; x.strokeStyle = onBand ? '#fff' : acc; x.stroke(); x.setLineDash([]); x.drawImage(ic.gift, cx - 17, cy - 17, 34, 34); }
       else { x.setLineDash([8, 7]); x.lineWidth = 2.5; x.strokeStyle = last ? (onBand ? '#fff' : acc) : (onBand ? 'rgba(255,255,255,.85)' : DS); x.stroke(); x.setLineDash([]);
-        x.globalAlpha = last ? 1 : 0.4; x.font = '36px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; x.fillStyle = '#000'; x.fillText(last ? (em === '🎁' ? '✨' : '🎁') : em, cx, cy + 3); x.globalAlpha = 1; }
+        if (last) { x.fillStyle = onBand ? '#fff' : acc; x.font = '500 30px ' + SER; x.fillText('✦', cx, cy + 2); }
+        else { x.globalAlpha = 0.45; x.drawImage(ic.off, cx - ho, cy - ho, sz, sz); x.globalAlpha = 1; } }
       continue;
     }
     if (full) { x.fillStyle = acc; x.fill(); x.fillStyle = ON; x.font = '700 34px ' + SAN; x.fillText(S.config.sello === 'estrella' ? '★' : S.config.sello === 'check' ? '✓' : '♥', cx, cy + 2); }
@@ -701,8 +728,11 @@ function passHtml(c) {
   var m = S.config.meta, st = '';
   for (var i = 1; i <= m; i++) {
     var on = i <= llenos(c), gift = i === m;
-    var em = SELLOS_E[S.config.sello];
-    st += '<div class="stamp ' + (on ? 'on' : gift ? 'gift' : 'off') + (em ? ' emo' : '') + '">' + (em ? (gift && !on ? (em === '🎁' ? '✨' : '🎁') : em) : (on ? stampIcon() : gift ? GIFT : i)) + '</div>';
+    var ic = esIco(), pr = propioOk(), cont;
+    if (pr && !(gift && !on)) cont = '<img alt="" src="' + S.config.selloImg + '">';
+    else if (ic) cont = icoSvg(gift && !on ? giftIco() : S.config.sello, 22);
+    else cont = on ? stampIcon() : gift ? GIFT : i;
+    st += '<div class="stamp ' + (on ? 'on' : gift ? 'gift' : 'off') + (ic ? ' ico' : '') + (pr ? ' img' : '') + '">' + cont + '</div>';
   }
   var listo = prem(c) > 0;
   return '<div ' + passAttr() + '>' +
@@ -1172,10 +1202,11 @@ function vPanel(tabActual) {
     '<div class="row"><div class="field"><label for="d-acc">Color principal</label><input id="d-acc" type="color" value="' + esc(cfg.acento) + '"></div>' +
     '<div class="field"><label for="d-bg">Color de fondo</label><input id="d-bg" type="color" value="' + esc(cfg.fondo) + '"></div></div>' +
     '<div class="row"><div class="field"><label for="d-tarj">Color sólido de la tarjeta</label><input id="d-tarj" type="color" value="' + esc(tarjOk() ? cfg.tarjeta : '#FFFFFF') + '"><span class="muted small">Negro, verde, morado... los textos se ajustan solos.</span></div><div class="field"><label>&nbsp;</label>' + (tarjOk() ? '<button type="button" class="btn sec" data-a="tarjclara">Tarjeta clara</button>' : '<span class="muted small">Ahora: tarjeta clara</span>') + '</div></div>' +
+    '<div class="field"><label for="d-selloimg">Tu propio ícono para los sellos (opcional)</label><input id="d-selloimg" type="file" accept="image/*" style="height:auto;padding:10px 14px"><span class="muted small">PNG con fondo transparente, cuadrado y de un solo color se ve mejor.' + (propioOk() ? ' Ya hay uno cargado.' : '') + '</span></div>' +
     '<div class="field"><label for="d-banda">Banda de imagen con los sellos encima (opcional)</label><input id="d-banda" type="file" accept="image/*" style="height:auto;padding:10px 14px"><span class="muted small">Foto horizontal de tu negocio o producto.' + (bandaOk() ? ' Ya hay una banda puesta.' : '') + '</span></div>' + (bandaOk() ? '<button type="button" class="btn sec" data-a="quitarbanda">Quitar banda</button>' : '') +
     '<div id="dwarn"></div>' +
     '<div class="row"><div class="field"><label for="d-font">Letra</label><select id="d-font"><option value="serif">Elegante (serif)</option><option value="sans">Limpia (sans)</option></select></div>' +
-    '<div class="field"><label for="d-stamp">Sello</label><select id="d-stamp"><option value="corazon">Corazón</option><option value="estrella">Estrella</option><option value="check">Check</option><option value="cafe">☕ Café</option><option value="burger">🍔 Hamburguesa</option><option value="pizza">🍕 Pizza</option><option value="regalo">🎁 Regalo</option><option value="unas">💅 Uñas</option><option value="prenda">👕 Ropa</option></select></div></div>' +
+    '<div class="field"><label for="d-stamp">Sello</label><select id="d-stamp"><optgroup label="Básicos"><option value="corazon">Corazón</option><option value="estrella">Estrella</option><option value="check">Check</option></optgroup><optgroup label="Íconos">' + Object.keys(ICO_N).map(function (k) { return '<option value="' + k + '">' + ICO_N[k] + '</option>'; }).join('') + '</optgroup><optgroup label="Tu ícono"><option value="propio">Mi propio ícono (subir)</option></optgroup></select></div></div>' +
     '<div class="row"><div class="field"><label for="d-logotam">Tamaño del logo</label><select id="d-logotam"><option value="s">Pequeño</option><option value="m">Mediano</option><option value="l">Grande</option><option value="xl">Extra grande (logo ancho)</option></select></div>' +
     '<div class="field"><label for="d-logonom">Nombre junto al logo</label><select id="d-logonom"><option value="si">Mostrar</option><option value="no">Ocultar</option></select></div></div>' +
     '<div class="field"><label for="d-logo">Logo</label><input id="d-logo" type="file" accept="image/*" style="height:auto;padding:10px 14px"><span class="muted small">PNG con fondo transparente se ve mejor. Se reduce y se guarda en este navegador.</span></div>' +
@@ -1312,6 +1343,21 @@ function fondoDesdeArchivo(file) {
   };
   rd.readAsDataURL(file);
 }
+function selloDesdeArchivo(file) {
+  var rd = new FileReader();
+  rd.onload = function () {
+    var im = new Image();
+    im.onload = function () {
+      var k = Math.min(1, 128 / Math.max(im.width, im.height)), cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(im.width * k)); cv.height = Math.max(1, Math.round(im.height * k));
+      cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+      setDiseno({ selloImg: cv.toDataURL('image/png'), sello: 'propio' }); var sy = scrollY; route(); scrollTo(0, sy); toast('Ícono guardado');
+    };
+    im.onerror = function () { toast('No se pudo leer esa imagen'); };
+    im.src = rd.result;
+  };
+  rd.readAsDataURL(file);
+}
 function bandaDesdeArchivo(file) {
   var rd = new FileReader();
   rd.onload = function () {
@@ -1429,7 +1475,7 @@ var actions = {
   propia: function () { var e = $('#d-acc'); if (e) { e.scrollIntoView({ block: 'center' }); e.focus(); } toast('Cambia colores, letra, logo o sube tu fondo'); },
   quitarlogo: function () { setDiseno({ logo: '' }); toast('Logo quitado'); },
   quitarfondo: function () { setDiseno({ fondoImg: '' }); var sy = scrollY; route(); scrollTo(0, sy); toast('Fondo quitado'); },
-  resetdiseno: function () { setDiseno({ acento: DEF.config.acento, fondo: DEF.config.fondo, fuente: DEF.config.fuente, sello: DEF.config.sello, logo: '', logoTam: 'm', logoNombre: true, fondoImg: '', fondoVelo: 55, tarjeta: '', banda: '' }); toast('Diseño restablecido'); },
+  resetdiseno: function () { setDiseno({ acento: DEF.config.acento, fondo: DEF.config.fondo, fuente: DEF.config.fuente, sello: DEF.config.sello, logo: '', logoTam: 'm', logoNombre: true, fondoImg: '', fondoVelo: 55, tarjeta: '', banda: '', selloImg: '' }); toast('Diseño restablecido'); },
   resetmsg: function () {
     $('#t-ina').value = DEF.config.plantillas.inactivos; $('#t-cum').value = DEF.config.plantillas.cumple; $('#t-cer').value = DEF.config.plantillas.cerca;
     toast('Textos originales cargados. Falta guardar ajustes');
@@ -1477,6 +1523,7 @@ app.addEventListener('change', function (e) {
   if (e.target.id === 'd-logonom') return setDiseno({ logoNombre: e.target.value === 'si' });
   if (e.target.id === 'd-font') return setDiseno({ fuente: e.target.value });
   if (e.target.id === 'd-stamp') return setDiseno({ sello: e.target.value });
+  if (e.target.id === 'd-selloimg') { if (e.target.files[0]) selloDesdeArchivo(e.target.files[0]); return; }
   if (e.target.id === 'd-banda') { if (e.target.files[0]) bandaDesdeArchivo(e.target.files[0]); return; }
   if (e.target.id === 'd-velo') return setDiseno({ fondoVelo: +e.target.value });
   if (e.target.id === 'd-fondo') { if (e.target.files[0]) fondoDesdeArchivo(e.target.files[0]); return; }
@@ -1607,7 +1654,7 @@ app.addEventListener('submit', function (e) {
     S.config = { negocio: $('#a-neg').value.trim(),
       meses: meses, pin: $('#a-pin').value.trim(), aviso: $('#a-av').value.trim() || DEF.config.aviso,
       plantillas: { inactivos: $('#t-ina').value.trim() || DEF.config.plantillas.inactivos, cumple: $('#t-cum').value.trim() || DEF.config.plantillas.cumple, cerca: $('#t-cer').value.trim() || DEF.config.plantillas.cerca } };
-    ['acento', 'fondo', 'fuente', 'sello', 'logo', 'logoTam', 'logoNombre', 'fondoImg', 'fondoVelo', 'tarjeta', 'banda', 'niveles', 'pasos', 'pasosOculto', 'portal', 'meta', 'premio', 'modo', 'minimo', 'pts', 'ref', 'equipo', 'control', 'respaldo'].forEach(function (k) { S.config[k] = keep[k]; });
+    ['acento', 'fondo', 'fuente', 'sello', 'logo', 'logoTam', 'logoNombre', 'fondoImg', 'fondoVelo', 'tarjeta', 'banda', 'selloImg', 'niveles', 'pasos', 'pasosOculto', 'portal', 'meta', 'premio', 'modo', 'minimo', 'pts', 'ref', 'equipo', 'control', 'respaldo'].forEach(function (k) { S.config[k] = keep[k]; });
     save(); applyTheme(); toast('Ajustes guardados'); vPanel();
   }
 });
