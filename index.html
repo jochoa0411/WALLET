@@ -146,7 +146,7 @@ var DEF = {
     modo: 'sellos', minimo: 0,
     pts: { gasto: 1, puntos: 1, valor: 0.05, premios: [{ n: 'Q25 de descuento', pts: 500 }, { n: 'Un diseño de uñas gratis', pts: 1500 }] },
     portal: {
-      descripcion: '', vales: [], horario: '', direccion: '', whatsapp: '', instagram: '', facebook: '', tiktok: '', web: '', waze: '',
+      descripcion: '', vales: [], privacidad: '', horario: '', direccion: '', whatsapp: '', instagram: '', facebook: '', tiktok: '', web: '', waze: '',
       condiciones: 'Cada compra con factura suma a la tarjeta, en sellos o en puntos según el programa.\nEl avance vence 12 meses después de la última compra. Los premios de sellos ya ganados se conservan.\nEl premio no se cambia por efectivo ni se combina con otras promociones.\nMostrar el código QR en caja antes de pagar.\nSi se pierde la tarjeta, avisar en tienda para bloquearla.',
       premios: []
     },
@@ -557,13 +557,13 @@ function guardarTarjeta(c) {
 var cur = null;      // cliente abierto en caja
 var scanner = null;
 function setNav(v) {
-  var staff = (v === 'caja' || v === 'panel') && sessionStorage.getItem('unlock') === '1', nav = $('#mainNav');
+  var staff = (v === 'caja' || v === 'panel' || v === 'ayuda') && sessionStorage.getItem('unlock') === '1', nav = $('#mainNav');
   if (staff) {
     nav.innerHTML = '<a href="#/caja" class="' + (v === 'caja' ? 'on' : '') + '"' + (v === 'caja' ? ' aria-current="page"' : '') + '>Caja</a>' +
       (esAdmin() ? '<a href="#/panel" class="' + (v === 'panel' ? 'on' : '') + '"' + (v === 'panel' ? ' aria-current="page"' : '') + '>Panel</a>' : '') +
       '<a href="#/registro" data-a="salir">Salir</a>';
   } else {
-    nav.innerHTML = (v === 'caja' || v === 'panel') ? '<a href="#/registro">Inicio</a>' : '<a href="#/caja">Personal</a>';
+    nav.innerHTML = (v === 'caja' || v === 'panel' || v === 'ayuda') ? '<a href="#/registro">Inicio</a>' : '<a href="#/caja">Personal</a>';
   }
 }
 function route() {
@@ -576,6 +576,8 @@ function route() {
   window.scrollTo(0, 0);
   if (p[0] === 'tarjeta') return vTarjeta(p[1]);
   if (p[0] === 'portal') return vPortal(p[1]);
+  if (p[0] === 'privacidad') return vPrivacidad();
+  if (p[0] === 'ayuda') return gate(vAyuda);
   if (p[0] === 'caja') return gate(vCaja);
   if (p[0] === 'panel') return gate(function () { if (esAdmin()) return vPanel(); app.innerHTML = '<h1>Solo administradores</h1><p class="lead">Tu usuario no puede abrir el Panel.</p><a class="btn" href="#/caja">Ir a Caja</a>'; });
   if (p[0] === 'registro' && p[1]) sessionStorage.setItem('ref', p[1].toUpperCase());
@@ -601,7 +603,7 @@ function vRegistro() {
     '<div class="field"><label for="telefono">Teléfono</label><input id="telefono" type="tel" autocomplete="tel" inputmode="tel"></div>' +
     '<div class="field"><label for="correo">Correo electrónico (opcional)</label><input id="correo" type="email" autocomplete="email"></div>' +
     '<div class="field"><label for="cumple">Cumpleaños (opcional)</label><input id="cumple" type="date" max="' + new Date().toISOString().slice(0, 10) + '"><span class="muted small">Elige la fecha en el calendario. Solo se guarda el día y el mes.</span></div>' +
-    '<div class="check"><input id="consent" type="checkbox"><label for="consent">' + esc(c.aviso) + '</label></div>' +
+    '<div class="check"><input id="consent" type="checkbox"><label for="consent">' + esc(c.aviso) + ' <a href="#/privacidad">Ver cómo usamos tus datos</a></label></div>' +
     '<div class="err-t" id="regErr" role="alert"></div>' +
     '<button class="btn">Crear mi tarjeta</button></form>' +
     '<form data-f="recuperar" class="card stack mt"><h2>¿Ya tienes tarjeta?</h2>' +
@@ -790,7 +792,7 @@ function vPortal(id) {
     X.igb = S.config.ref.ig ? sec('Gana por etiquetarnos', '<p style="font-size:14px;line-height:1.5">Etiqueta a <b>' + (ig ? '@' + esc(ig) : esc(S.config.negocio)) + '</b> en una historia o publicación y muéstralo en caja. Ganas <b>' + (esP() ? S.config.ref.igPuntos + ' puntos' : S.config.ref.igSellos + (Number(S.config.ref.igSellos) === 1 ? ' sello' : ' sellos')) + '</b>, una vez cada ' + S.config.ref.igDias + ' días.</p>') : '';
     X.din = (S.config.control || {}).dinamico ? '<div class="card stack" style="align-items:center;text-align:center"><div class="eyebrow">Mi código seguro</div><div id="dinqr" style="width:180px;max-width:100%"></div><div class="muted small" id="dinsec"></div><p class="muted small" style="line-height:1.5">Muestra este código en caja para canjear. Cambia cada ' + DIN_SEG + ' segundos, así una captura no sirve.</p></div>' : '';
     X.mkt = sec('Preferencias', '<div class="list"><div><span><b>Promociones por WhatsApp</b><span class="muted small" style="display:block">' + (c.marketing === false ? 'No recibes promociones' : 'Recibes promociones y saludos de cumpleaños') + '</span></span><button type="button" class="btn small sec" data-a="mkt">' + (c.marketing === false ? 'Activar' : 'Desactivar') + '</button></div></div>');
-    X.cuenta = X.mkt + sec('Mis datos', '<div class="list">' + dat.map(function (r) { return '<div><span class="muted small">' + r[0] + '</span><b style="font-size:14px">' + esc(r[1]) + '</b></div>'; }).join('') + '</div>' +
+    X.cuenta = X.mkt + sec('Privacidad', '<p class="small"><a href="#/privacidad">Cómo usamos tus datos</a></p>') + sec('Mis datos', '<div class="list">' + dat.map(function (r) { return '<div><span class="muted small">' + r[0] + '</span><b style="font-size:14px">' + esc(r[1]) + '</b></div>'; }).join('') + '</div>' +
       '<p class="muted small" style="line-height:1.5">Para corregir un dato o eliminar tu cuenta, avisa en tienda' + (digits(P.whatsapp).length >= 8 ? ' o escribe por WhatsApp' : '') + '.</p>');
   }
   if (!c) {
@@ -821,7 +823,8 @@ function vPortal(id) {
 function vCaja() {
   app.innerHTML =
     '<h1>Caja</h1><p class="lead">Escanear el QR del cliente, o escribir su código o teléfono.</p>' +
-        '<div class="card stack"><div class="field"><label for="cajero">Cajero' + (equipo().length && usuario().suc ? ' · ' + esc(usuario().suc) : '') + '</label><input id="cajero" autocomplete="off"' + (equipo().length ? ' readonly' : '') + ' value="' + esc(quien()) + '"></div>' +
+        '<p class="small" style="margin:0 0 8px"><a href="#/ayuda">¿Cómo se usa la Caja?</a></p>' +
+    '<div class="card stack"><div class="field"><label for="cajero">Cajero' + (equipo().length && usuario().suc ? ' · ' + esc(usuario().suc) : '') + '</label><input id="cajero" autocomplete="off"' + (equipo().length ? ' readonly' : '') + ' value="' + esc(quien()) + '"></div>' +
     '<form data-f="buscar" class="row"><input id="q" placeholder="Código de 8 caracteres o teléfono" autocomplete="off" aria-label="Código o teléfono" style="flex:3 1 220px">' +
     '<button class="btn" style="flex:1 1 120px">Buscar</button></form>' +
     '<button class="btn sec" type="button" data-a="scan">Escanear QR con la cámara</button><div id="reader"></div></div>' +
@@ -889,25 +892,85 @@ function stopScan() {
 }
 
 /* ---------- Vista: panel ---------- */
-function reporteEquipo() {
-  var desde = Date.now() - 30 * 864e5, m = {};
+var PLANTILLA_PRIV = [
+  '{negocio} usa tus datos para administrar tu tarjeta de recompensas.',
+  'Datos que pedimos: nombre, teléfono, correo y fecha de cumpleaños (estos dos últimos son opcionales).',
+  'Para qué los usamos: sumar tus compras, darte tus premios, saludarte en tu cumpleaños y, solo si lo aceptaste, enviarte promociones por WhatsApp o correo.',
+  'No vendemos tus datos. Solo los comparten con el proveedor que opera el sistema de la tarjeta, bajo confidencialidad.',
+  'Guardamos tu información mientras tengas tarjeta activa y por el plazo que exija la ley.',
+  'Puedes pedir en tienda que corrijamos o eliminemos tus datos, o dejar de recibir promociones, cuando quieras. También puedes desactivar las promociones en Mi cuenta.',
+  'Ningún sistema es infalible. Aplicamos medidas razonables para proteger tu información y avisaremos si hay un incidente que te afecte.',
+  'Podemos actualizar este texto y lo publicaremos aquí.'].join('\n');
+function vAyuda() {
+  var P = esP(), c = S.config;
+  var pasos = [
+    ['Buscar al cliente', 'Toca Escanear y apunta al QR de su tarjeta. Si no se puede, escribe su teléfono o código y toca Buscar.'],
+    P ? ['Registrar la compra', 'Escribe el monto de la compra y, si hay, el número de factura. Toca Confirmar compra. Se suman los puntos solos.']
+      : ['Registrar la compra', 'Escribe el número de factura si hay y toca Confirmar compra. Se suma un sello.'],
+    P ? ['Canjear un premio', 'En "Canjear puntos" elige el premio o escribe cuántos puntos usar como descuento. Toca el botón.']
+      : ['Canjear un premio', 'Cuando la tarjeta esté completa aparece el botón Canjear un premio. Entrega el premio y toca el botón.'],
+    ['Si algo no sale', 'Si la tarjeta dice Bloqueada, vencida o pide autorización, llama a tu administrador. No intentes hacerlo por otra vía.']
+  ];
+  if ((c.control || {}).dinamico) pasos.splice(2, 0, ['Código seguro', 'Para canjear, el cliente abre su portal y muestra el código que cambia cada ' + DIN_SEG + ' segundos. Escanéalo. Si no lo muestra, el canje necesita al administrador.']);
+  app.innerHTML = '<h1>Cómo usar la Caja</h1><p class="lead">Guía rápida de ' + esc(c.negocio) + '</p><div class="card stack">' + pasos.map(function (x, i) { return '<div><b>' + (i + 1) + '. ' + esc(x[0]) + '</b><p class="muted" style="margin:4px 0 0;line-height:1.5">' + esc(x[1]) + '</p></div>'; }).join('') + '</div>' +
+    '<div class="card stack mt"><b>Reglas que cuidan el negocio</b><ul style="margin:0;padding-left:18px;line-height:1.6"><li>Usa siempre tu propio PIN. No lo prestes.</li><li>Pide la factura de cada compra.</li><li>No registres compras que no pasaron por caja.</li><li>Si un cliente pide algo fuera de lo normal, avisa al administrador.</li></ul></div>' +
+    '<p class="mt"><a href="#/caja">Volver a Caja</a></p>';
+}
+function vPrivacidad() {
+  var P = S.config.portal, tx = String(P.privacidad || '').trim() || PLANTILLA_PRIV.replace(/\{negocio\}/g, S.config.negocio);
+  tx = tx.replace(/\{negocio\}/g, S.config.negocio);
+  app.innerHTML = '<h1>Privacidad y datos</h1><p class="lead">' + esc(S.config.negocio) + '</p><div class="card stack">' + lineas(tx).map(function (l) { return '<p style="line-height:1.55;margin:0">' + esc(l) + '</p>'; }).join('') + '</div><p class="mt"><a href="javascript:history.back()">Volver</a></p>';
+}
+function respaldoHtml() {
+  var r = S.config.respaldo, dias = r ? Math.floor((Date.now() - new Date(r).getTime()) / 864e5) : null;
+  var malo = dias === null || dias > 7;
+  return '<div id="rsp" class="card" style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span class="small">' + (dias === null ? '<b>Aún no has descargado un respaldo.</b>' : 'Último respaldo: ' + (dias === 0 ? 'hoy' : 'hace ' + dias + (dias === 1 ? ' día' : ' días')) + '.') + '</span>' +
+    '<button type="button" class="btn ' + (malo ? '' : 'sec') + ' small" data-a="json">Descargar respaldo</button></div>';
+}
+function pl(n, a, b) { return n + ' ' + (n === 1 ? a : b); }
+function rangoRep() {
+  var m = sessionStorage.getItem('rmes') || '30d', ahora = Date.now();
+  if (m === '30d') return { d: ahora - 30 * 864e5, h: ahora + 864e5, t: 'Últimos 30 días', k: m };
+  var y = Number(m.slice(0, 4)), mo = Number(m.slice(5, 7)) - 1;
+  return { d: new Date(y, mo, 1).getTime(), h: new Date(y, mo + 1, 1).getTime(), t: nombreMes(y, mo), k: m };
+}
+function nombreMes(y, mo) { return ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][mo] + ' ' + y; }
+function movsRango(r) {
+  var out = [];
   S.clientes.forEach(function (c) {
     c.historial.forEach(function (h) {
-      if (new Date(h.f).getTime() < desde || (h.t !== 'compra' && h.t !== 'canje' && !(h.t === 'ajuste' && (h.ig || /Bono/.test(h.nota || ''))))) return;
-      var k = (h.cajero || '(sin nombre)') + '|' + (h.suc || ''), r = m[k] = m[k] || { n: h.cajero || '(sin nombre)', suc: h.suc || '', compras: 0, monto: 0, canjes: 0, bonos: 0, dias: {} };
-      var dia = String(h.f).slice(0, 10); r.dias[dia] = r.dias[dia] || { c: 0, x: 0 };
-      if (h.t === 'compra') { r.compras++; r.monto += h.monto || 0; r.dias[dia].c++; }
-      else if (h.t === 'canje') { r.canjes++; r.dias[dia].x++; } else r.bonos++;
+      var t = new Date(h.f).getTime();
+      if (t < r.d || t >= r.h) return;
+      if (h.t !== 'compra' && h.t !== 'canje' && !(h.t === 'ajuste' && (h.ig || /Bono/.test(h.nota || '')))) return;
+      out.push({ c: c, h: h });
     });
   });
+  return out;
+}
+function reporteEquipo() {
+  var r = rangoRep(), mv = movsRango(r), m = {}, sucs = {}, tot = { compras: 0, monto: 0, canjes: 0 };
+  mv.forEach(function (o) {
+    var h = o.h, k = (h.cajero || '(sin nombre)') + '|' + (h.suc || ''), x = m[k] = m[k] || { n: h.cajero || '(sin nombre)', suc: h.suc || '', compras: 0, monto: 0, canjes: 0, bonos: 0, dias: {} };
+    var sk = h.suc || '(sin sucursal)', sx = sucs[sk] = sucs[sk] || { compras: 0, monto: 0, canjes: 0 };
+    var dia = String(h.f).slice(0, 10); x.dias[dia] = x.dias[dia] || { c: 0, x: 0 };
+    if (h.t === 'compra') { x.compras++; x.monto += h.monto || 0; x.dias[dia].c++; sx.compras++; sx.monto += h.monto || 0; tot.compras++; tot.monto += h.monto || 0; }
+    else if (h.t === 'canje') { x.canjes++; x.dias[dia].x++; sx.canjes++; tot.canjes++; } else x.bonos++;
+  });
+  var meses = ['<option value="30d"' + (r.k === '30d' ? ' selected' : '') + '>Últimos 30 días</option>'], hoy = new Date();
+  for (var q = 0; q < 6; q++) { var dm = new Date(hoy.getFullYear(), hoy.getMonth() - q, 1), kk = dm.getFullYear() + '-' + ('0' + (dm.getMonth() + 1)).slice(-2); meses.push('<option value="' + kk + '"' + (r.k === kk ? ' selected' : '') + '>' + nombreMes(dm.getFullYear(), dm.getMonth()) + '</option>'); }
+  var head = '<h2 class="mt">Actividad por kiosco y por persona</h2><div class="card stack"><div class="row"><div class="field"><label for="rep-mes">Periodo</label><select id="rep-mes">' + meses.join('') + '</select></div>' +
+    '<div class="field"><label>&nbsp;</label><button type="button" class="btn sec" data-a="movcsv">Descargar movimientos (Excel)</button></div></div>';
   var f = Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return b.compras - a.compras; });
-  if (!f.length) return '';
-  return '<h2 class="mt">Actividad del equipo (30 días)</h2><div class="card"><div class="list">' + f.map(function (r) {
-    var maxC = 0, maxX = 0; Object.keys(r.dias).forEach(function (d) { maxC = Math.max(maxC, r.dias[d].c); maxX = Math.max(maxX, r.dias[d].x); });
-    var alerta = maxC >= 20 || maxX >= 3;
-    return '<div><span><b>' + esc(r.n) + '</b>' + (r.suc ? ' · ' + esc(r.suc) : '') + '<span class="muted small" style="display:block">' + r.compras + ' compras' + (r.monto ? ' · ' + fq(r.monto) : '') + ' · ' + r.canjes + ' canjes · ' + r.bonos + ' bonos</span></span>' +
-      (alerta ? '<span class="pill err" title="Máximo en un día: ' + maxC + ' compras, ' + maxX + ' canjes">Revisar</span>' : '') + '</div>';
-  }).join('') + '</div><p class="muted small" style="line-height:1.5">"Revisar" aparece si un usuario registra 20 compras o más, o 3 canjes o más, en un solo día.</p></div>';
+  if (!f.length) return head + '<p class="muted small">Sin movimientos en este periodo.</p></div>';
+  var sk = Object.keys(sucs).sort(function (a, b) { return sucs[b].compras - sucs[a].compras; });
+  return head + '<div class="muted small">' + pl(tot.compras, 'compra', 'compras') + (tot.monto ? ' · ' + fq(tot.monto) : '') + ' · ' + tot.canjes + ' canjes</div>' +
+    (sk.length > 1 || (sk[0] && sk[0] !== '(sin sucursal)') ? '<div class="eyebrow">Por sucursal</div><div class="list">' + sk.map(function (k) { var x = sucs[k]; return '<div><span><b>' + esc(k) + '</b><span class="muted small" style="display:block">' + pl(x.compras, 'compra', 'compras') + (x.monto ? ' · ' + fq(x.monto) : '') + ' · ' + x.canjes + ' canjes</span></span></div>'; }).join('') + '</div>' : '') +
+    '<div class="eyebrow">Por persona</div><div class="list">' + f.map(function (x) {
+      var maxC = 0, maxX = 0; Object.keys(x.dias).forEach(function (d) { maxC = Math.max(maxC, x.dias[d].c); maxX = Math.max(maxX, x.dias[d].x); });
+      var alerta = maxC >= 20 || maxX >= 3;
+      return '<div><span><b>' + esc(x.n) + '</b>' + (x.suc ? ' · ' + esc(x.suc) : '') + '<span class="muted small" style="display:block">' + pl(x.compras, 'compra', 'compras') + (x.monto ? ' · ' + fq(x.monto) : '') + ' · ' + x.canjes + ' canjes · ' + x.bonos + ' bonos</span></span>' +
+        (alerta ? '<span class="pill err" title="Máximo en un día: ' + maxC + ' compras, ' + maxX + ' canjes">Revisar</span>' : '') + '</div>';
+    }).join('') + '</div><p class="muted small" style="line-height:1.5">"Revisar" aparece si una persona registra 20 compras o más, o 3 canjes o más, en un solo día.</p></div>';
 }
 function msg(tpl, c) {
   var P = esP(), nx = P ? proximo(c) : null;
@@ -972,7 +1035,7 @@ function vPanel(tabActual) {
     '<div class="row"><button class="btn' + (esP() ? ' sec' : '') + '" data-a="modo" data-m="sellos">Sellos por visita</button><button class="btn' + (esP() ? '' : ' sec') + '" data-a="modo" data-m="puntos">Puntos por monto</button></div>' +
     '<div class="muted small" style="line-height:1.5">' + (esP() ? 'Ahora: puntos. Cada compra suma puntos según cuánto gastó el cliente, y los cambia por premios o descuentos.' : 'Ahora: sellos. Cada compra suma un sello, y al llenar la tarjeta gana un premio.') + ' Puedes cambiar cuando quieras: nadie pierde lo que ya acumuló.</div></div>';
   var pasosCard = pasosHtml();
-  var pInicio = pasosCard + reporteEquipo() +     '<div class="kpis">' +
+  var pInicio = pasosCard + (S.clientes.length ? respaldoHtml() : '') + reporteEquipo() +     '<div class="kpis">' +
     '<div class="card kpi"><strong>' + S.clientes.length + '</strong><span>Clientes con tarjeta</span></div>' +
     '<div class="card kpi"><strong>' + comprasMes + '</strong><span>Compras este mes</span></div>' +
     '<div class="card kpi"><strong>' + canjes + '</strong><span>Premios canjeados</span></div>' +
@@ -1031,6 +1094,7 @@ function vPanel(tabActual) {
     '<div class="field"><label for="pt-web">Sitio web</label><input id="pt-web" inputmode="url" placeholder="www.tutienda.com" value="' + esc(cfg.portal.web) + '"></div>' +
     '<div class="field"><label for="pt-pre">Otros premios (uno por línea: Nombre | detalle)</label><textarea id="pt-pre" placeholder="Regalo de cumpleaños | Un detalle en el mes de tu cumpleaños">' + esc((cfg.portal.premios || []).map(function (q) { return q.n + (q.d ? ' | ' + q.d : ''); }).join('\n')) + '</textarea></div>' +
     '<div class="field"><label for="pt-val">Vales y promociones (uno por línea: Nombre | detalle | válido hasta AAAA-MM-DD | desde hora HH:MM)</label><textarea id="pt-val" placeholder="Duo de café 2x1 | Solo de lunes a jueves | 2026-12-31 | 14:00">' + esc((cfg.portal.vales || []).map(function (v) { return [v.n, v.d || '', v.hasta || '', v.hora || ''].join(' | '); }).join('\n')) + '</textarea><span class="muted small">Los vales con fecha vencida dejan de mostrarse solos. Los últimos dos datos son opcionales.</span></div>' +
+    '<div class="field"><label for="pt-leg">Política de privacidad (una idea por línea; deja vacío para usar la plantilla)</label><button type="button" class="btn small sec" data-a="plantillapriv" style="align-self:flex-start">Ver la plantilla</button><textarea id="pt-leg" style="min-height:120px">' + esc(cfg.portal.privacidad || '') + '</textarea></div>' +
     '<div class="field"><label for="pt-con">Condiciones (una por línea)</label><button type="button" class="btn small sec" data-a="plantillacond" style="align-self:flex-start">Usar plantilla de condiciones</button><textarea id="pt-con" style="min-height:140px">' + esc(cfg.portal.condiciones) + '</textarea></div>' +
     '<button class="btn">Guardar portal</button> <a class="btn sec" href="#/portal">Ver cómo se ve</a></form>' +     '<h2 class="mt" id="s-diseno">Diseño de la tarjeta</h2><div class="card stack"><div class="dgrid"><div class="stack">' +
     '<div><label>Estilos listos</label><div class="presets mt" style="margin-top:8px">' + PRESETS.map(function (q, i) { return '<button type="button" class="preset" data-a="preset" data-i="' + i + '"><i style="background:' + q.acento + '"></i>' + q.n + '</button>'; }).join('') + '</div></div>' +
@@ -1212,6 +1276,7 @@ var actions = {
   salir: function () { ['unlock', 'user', 'rol', 'suc'].forEach(function (k) { sessionStorage.removeItem(k); }); cur = null; curDin = false; },
   mkt: function () { var c = byId(portalId); if (!c) return; c.marketing = c.marketing === false; save(); vPortal(portalId); toast(c.marketing ? 'Promociones activadas' : 'Promociones desactivadas'); },
   copiarref: function (b) { var l = b.dataset.l; if (navigator.clipboard) navigator.clipboard.writeText(l).then(function () { toast('Enlace copiado'); }, function () { toast(l); }); else toast(l); },
+  plantillapriv: function () { var t = $('#pt-leg'); if (t) t.value = PLANTILLA_PRIV; toast('Plantilla cargada: revísala y guarda'); },
   plantillacond: function () { var t = $('#pt-con'); if (t) t.value = PLANTILLA_COND; toast('Plantilla cargada: revísala y guarda'); },
   ptab: function (b) { ptabC = b.dataset.t; vPortal(portalId); window.scrollTo(0, 0); },
   tab: function (b) { vPanel(b.dataset.t); window.scrollTo(0, 0); },
@@ -1231,12 +1296,21 @@ var actions = {
     toast('Textos originales cargados. Falta guardar ajustes');
   },
   csv: exportCsv,
-  json: function () { download('respaldo-lealtad.json', JSON.stringify(S, null, 2), 'application/json'); },
+  movcsv: function () {
+    var r = rangoRep(), mv = movsRango(r).sort(function (a, b) { return new Date(a.h.f) - new Date(b.h.f); });
+    var cab = ['fecha', 'cliente', 'codigo', 'tipo', 'monto', 'puntos', 'factura', 'cajero', 'sucursal', 'nota'];
+    var rows = mv.map(function (o) { var h = o.h; return [h.f, o.c.nombre, o.c.id, h.t, h.monto || '', h.puntos || '', h.factura || '', h.cajero || '', h.suc || '', h.nota || ''].map(csvEsc).join(','); });
+    download('movimientos-' + r.k + '.csv', '\ufeff' + [cab.join(',')].concat(rows).join('\n'), 'text/csv;charset=utf-8');
+  },
+  json: function () { S.config.respaldo = now(); save(); download('respaldo-lealtad.json', JSON.stringify(S, null, 2), 'application/json'); if ($('#rsp')) $('#rsp').outerHTML = respaldoHtml(); },
   demo: function () { seedDemo(); toast('Clientes de ejemplo cargados'); vPanel(); },
   borrar: function () {
     if (confirm('¿Borrar todos los clientes de este navegador? No se puede deshacer.')) { S.clientes = []; save(); cur = null; vPanel(); }
   }
 };
+app.addEventListener('change', function (e) {
+  if (e.target && e.target.id === 'rep-mes') { sessionStorage.setItem('rmes', e.target.value); vPanel(); }
+});
 function onAct(e) {
   var b = e.target.closest('[data-a]');
   if (b && actions[b.dataset.a]) actions[b.dataset.a](b, e);
@@ -1345,6 +1419,7 @@ app.addEventListener('submit', function (e) {
     S.config.portal = {
       descripcion: $('#pt-desc').value.trim(), horario: $('#pt-hor').value.trim(), direccion: $('#pt-dir').value.trim(),
       whatsapp: $('#pt-wa').value.trim(), instagram: $('#pt-ig').value.trim(), facebook: $('#pt-fb').value.trim(), tiktok: $('#pt-tt').value.trim(), web: $('#pt-web').value.trim(), waze: $('#pt-waze').value.trim(), condiciones: $('#pt-con').value.trim(),
+      privacidad: $('#pt-leg').value.trim(),
       vales: lineas($('#pt-val').value).map(function (l) { var p = l.split('|').map(function (x) { return x.trim(); }); return { n: p[0], d: p[1] || '', hasta: /^\d{4}-\d{2}-\d{2}$/.test(p[2] || '') ? p[2] : '', hora: /^\d{1,2}:\d{2}$/.test(p[3] || '') ? ('0' + p[3]).slice(-5) : '' }; }).filter(function (v) { return v.n; }),
       premios: lineas($('#pt-pre').value).map(function (l) { var i = l.indexOf('|'); return i < 0 ? { n: l, d: '' } : { n: l.slice(0, i).trim(), d: l.slice(i + 1).trim() }; }).filter(function (q) { return q.n; })
     };
@@ -1389,7 +1464,7 @@ app.addEventListener('submit', function (e) {
     S.config = { negocio: $('#a-neg').value.trim(),
       meses: meses, pin: $('#a-pin').value.trim(), aviso: $('#a-av').value.trim() || DEF.config.aviso,
       plantillas: { inactivos: $('#t-ina').value.trim() || DEF.config.plantillas.inactivos, cumple: $('#t-cum').value.trim() || DEF.config.plantillas.cumple, cerca: $('#t-cer').value.trim() || DEF.config.plantillas.cerca } };
-    ['acento', 'fondo', 'fuente', 'sello', 'logo', 'logoTam', 'logoNombre', 'niveles', 'pasos', 'pasosOculto', 'portal', 'meta', 'premio', 'modo', 'minimo', 'pts', 'ref', 'equipo', 'control'].forEach(function (k) { S.config[k] = keep[k]; });
+    ['acento', 'fondo', 'fuente', 'sello', 'logo', 'logoTam', 'logoNombre', 'niveles', 'pasos', 'pasosOculto', 'portal', 'meta', 'premio', 'modo', 'minimo', 'pts', 'ref', 'equipo', 'control', 'respaldo'].forEach(function (k) { S.config[k] = keep[k]; });
     save(); applyTheme(); toast('Ajustes guardados'); vPanel();
   }
 });
