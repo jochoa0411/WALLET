@@ -77,7 +77,13 @@ input[type=date]{-webkit-appearance:none;appearance:none;min-height:48px;text-al
 .kpi strong{display:block;font-family:var(--serif);font-size:30px;font-weight:500}
 .kpi span{font-size:11px;color:var(--muted)}
 .pass{max-width:360px;margin:0 auto;display:flex;flex-direction:column;gap:18px;background:linear-gradient(160deg,var(--panel) 0%,color-mix(in srgb,var(--accent) 9%,var(--panel)) 100%);border-radius:28px}
-.pass-h{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pass-h{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.pass .logo.img img{max-width:min(var(--logow,180px),100%)}
+.pass .brand{min-width:0}
+.pass.xl .brand,.pass.lg .brand{flex:1 1 100%;flex-direction:column;justify-content:center;gap:6px;text-align:center}
+.pass.xl .logo.img,.pass.lg .logo.img{max-width:100%}
+.pass.xl .pass-h>div:last-child,.pass.lg .pass-h>div:last-child{flex:1 1 100%;text-align:center!important}
+.pass.bg{background-size:cover;background-position:center}
 .eyebrow{font-size:10px;letter-spacing:.6px;color:var(--muted);font-weight:500;text-transform:uppercase}
 .stamps{display:flex;gap:8px;flex-wrap:wrap}
 .stamp{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-size:15px;flex:none}
@@ -134,7 +140,7 @@ document.addEventListener('DOMContentLoaded', function () {
 var KEY = 'lealtad.v1';
 var DEF = {
   config: {
-    negocio: 'Nail Studio', acento: '#A8475F', fondo: '#FBF1EE', fuente: 'serif', sello: 'corazon', logo: '', logoTam: 'm', logoNombre: true, meta: 5, premio: 'Un diseño de uñas gratis', meses: 12, pin: '1234',
+    negocio: 'Nail Studio', acento: '#A8475F', fondo: '#FBF1EE', fuente: 'serif', sello: 'corazon', logo: '', logoTam: 'm', logoNombre: true, fondoImg: '', fondoVelo: 55, meta: 5, premio: 'Un diseño de uñas gratis', meses: 12, pin: '1234',
     aviso: 'Acepto el aviso de privacidad y que se use mi información para mi programa de recompensas y promociones.',
     niveles: { activo: true, metrica: 'visitas', lista: [
       { n: 'Inicial', desde: 0, b: '', mult: 1 }, { n: 'Bronce', desde: 5, b: '', mult: 1 },
@@ -334,7 +340,13 @@ function iniciales(n) {
 function logoInner() {
   return S.config.logo ? '<img alt="" src="' + S.config.logo + '">' : esc(iniciales(S.config.negocio));
 }
-var LOGO_H = { s: 32, m: 48, l: 72 };
+var LOGO_H = { s: 32, m: 48, l: 72, xl: 104 }, LOGO_W = { s: 120, m: 170, l: 280, xl: 320 };
+function fondoOk() { return /^data:image\/(png|jpeg|webp);base64,/.test(S.config.fondoImg || ''); }
+function passAttr() {
+  var cl = ' ' + (S.config.logo ? (S.config.logoTam === 'xl' ? 'xl' : S.config.logoTam === 'l' ? 'lg' : '') : ''), v = Math.max(0, Math.min(90, +S.config.fondoVelo || 0)) / 100;
+  if (!fondoOk()) return 'class="card pass' + cl + '"';
+  return 'class="card pass bg' + cl + '" style="background-image:linear-gradient(rgba(255,255,255,' + v + '),rgba(255,255,255,' + v + ')),url(' + S.config.fondoImg + ')"';
+}
 function brandHtml() {
   return '<div class="brand"><span class="' + logoCls() + '">' + logoInner() + '</span>' + (S.config.logo && S.config.logoNombre === false ? '' : esc(S.config.negocio)) + '</div>';
 }
@@ -353,7 +365,7 @@ function applyTheme() {
   st.setProperty('--serif', S.config.fuente === 'sans' ? SANS : SERIF);
   if (dark) st.removeProperty('--bg'); else st.setProperty('--bg', S.config.fondo);
   var meta = document.querySelector('meta[name=theme-color]'); if (meta && !dark) meta.setAttribute('content', S.config.fondo);
-  st.setProperty('--logoh', (LOGO_H[S.config.logoTam] || 48) + 'px');
+  st.setProperty('--logoh', (LOGO_H[S.config.logoTam] || 48) + 'px'); st.setProperty('--logow', (LOGO_W[S.config.logoTam] || 170) + 'px');
   $('#hName').textContent = S.config.negocio;
   $('#hName').hidden = !!(S.config.logo && S.config.logoNombre === false);
   var l = $('#hLogo'); l.className = logoCls(); l.innerHTML = logoInner();
@@ -457,15 +469,14 @@ function qrSvg(text) {
 }
 
 /* ---------- Tarjeta como imagen ---------- */
-function cardPng(c, cb) {
-  if (S.config.logo) {
-    var im = new Image();
-    im.onload = function () { drawCard(c, cb, im); };
-    im.onerror = function () { drawCard(c, cb, null); };
-    im.src = S.config.logo;
-  } else drawCard(c, cb, null);
+function cargaImg(src, f) {
+  if (!src) return f(null);
+  var i = new Image(); i.onload = function () { f(i); }; i.onerror = function () { f(null); }; i.src = src;
 }
-function drawCard(c, cb, im) {
+function cardPng(c, cb) {
+  cargaImg(S.config.logo, function (im) { cargaImg(fondoOk() ? S.config.fondoImg : '', function (bg) { drawCard(c, cb, im, bg); }); });
+}
+function drawCard(c, cb, im, bg) {
   if (typeof window.qrcode !== 'function') { toast('No cargó el generador de QR. Revisa la conexión'); return; }
   var W = 720, H = 1040, cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
@@ -473,30 +484,42 @@ function drawCard(c, cb, im) {
   function rr(a, b, w, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); }
   x.fillStyle = S.config.fondo; x.fillRect(0, 0, W, H);
   var g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#FFFFFF'); g.addColorStop(1, S.config.fondo);
-  rr(30, 30, W - 60, H - 60, 56); x.fillStyle = g; x.fill(); x.lineWidth = 2; x.strokeStyle = '#EDD8D2'; x.stroke();
+  rr(30, 30, W - 60, H - 60, 56); x.fillStyle = g; x.fill();
+  if (bg) {
+    x.save(); rr(30, 30, W - 60, H - 60, 56); x.clip();
+    var bw = W - 60, bh = H - 60, k = Math.max(bw / bg.width, bh / bg.height), dw = bg.width * k, dh = bg.height * k;
+    x.drawImage(bg, 30 + (bw - dw) / 2, 30 + (bh - dh) / 2, dw, dh);
+    x.fillStyle = 'rgba(255,255,255,' + Math.max(0, Math.min(90, +S.config.fondoVelo || 0)) / 100 + ')'; x.fillRect(30, 30, bw, bh);
+    x.restore();
+  }
+  rr(30, 30, W - 60, H - 60, 56); x.lineWidth = 2; x.strokeStyle = '#EDD8D2'; x.stroke();
   // marca
   x.textBaseline = 'middle';
   var nameX = 166;
   if (im) {
-    var hh = { s: 56, m: 80, l: 104 }[S.config.logoTam] || 80, ww = im.width / im.height * hh;
-    if (ww > 260) { ww = 260; hh = ww * im.height / im.width; }
-    x.drawImage(im, 80, 118 - hh / 2, ww, hh);
-    nameX = 80 + ww + 24;
+    var big = S.config.logoTam === 'l' || S.config.logoTam === 'xl', hh = { s: 56, m: 80, l: 84, xl: 104 }[S.config.logoTam] || 80, ww = im.width / im.height * hh, mx = big ? W - 160 : 280;
+    if (ww > mx) { ww = mx; hh = ww * im.height / im.width; }
+    if (big) { x.drawImage(im, (W - ww) / 2, 100 - hh / 2, ww, hh); nameX = -1; }
+    else { x.drawImage(im, 80, 118 - hh / 2, ww, hh); nameX = 80 + ww + 24; }
   } else {
     x.strokeStyle = acc; x.lineWidth = 2.5; x.beginPath(); x.arc(112, 118, 36, 0, 7); x.stroke();
     x.fillStyle = acc; x.font = '600 26px ' + SER; x.textAlign = 'center'; x.fillText(iniciales(S.config.negocio), 112, 119);
   }
   x.textAlign = 'left'; x.fillStyle = '#3B2626'; x.font = '600 34px ' + SER;
-  if (!(im && S.config.logoNombre === false) && nameX + x.measureText(S.config.negocio).width < W - 300) x.fillText(S.config.negocio, nameX, 118);
-  x.textAlign = 'right'; x.fillStyle = '#7A5F5B'; x.font = '500 18px ' + SAN; x.fillText('HOLA', W - 80, 100);
-  x.fillStyle = '#3B2626'; x.font = '600 28px ' + SAN; x.fillText(c.nombre.slice(0, 22), W - 80, 134);
+  if (nameX >= 0 && !(im && S.config.logoNombre === false) && nameX + x.measureText(S.config.negocio).width < W - 300) x.fillText(S.config.negocio, nameX, 118);
+  var pillY = 174;
+  if (nameX < 0) { x.textAlign = 'center'; x.fillStyle = '#3B2626'; x.font = '600 28px ' + SAN; x.fillText('Hola, ' + c.nombre.slice(0, 22), W / 2, 176); pillY = 196; }
+  else {
+    x.textAlign = 'right'; x.fillStyle = '#7A5F5B'; x.font = '500 18px ' + SAN; x.fillText('HOLA', W - 80, 100);
+    x.fillStyle = '#3B2626'; x.font = '600 28px ' + SAN; x.fillText(c.nombre.slice(0, 22), W - 80, 134);
+  }
   if (S.config.niveles.activo) {
     var nv = nivelDe(c);
     if (nv.actual) {
       var tx = ('NIVEL ' + nv.actual.n).toUpperCase(), col = nivelColor(nv.actual);
       x.font = '700 20px ' + SAN; var tw = x.measureText(tx).width + 36;
-      rr(80, 174, tw, 38, 19); x.fillStyle = col; x.globalAlpha = 0.14; x.fill(); x.globalAlpha = 1;
-      x.fillStyle = col; x.textAlign = 'left'; x.fillText(tx, 98, 194);
+      rr(80, pillY, tw, 38, 19); x.fillStyle = col; x.globalAlpha = 0.14; x.fill(); x.globalAlpha = 1;
+      x.fillStyle = col; x.textAlign = 'left'; x.fillText(tx, 98, pillY + 20);
     }
   }
   // sellos
@@ -614,7 +637,7 @@ function vRegistro() {
 /* ---------- Vista: tarjeta ---------- */
 function passPuntos(c) {
   var nx = proximo(c), disp = alcanzables(c), pct = nx ? Math.min(100, Math.round(pts(c) / nx.pts * 100)) : 100;
-  return '<div class="card pass">' +
+  return '<div ' + passAttr() + '>' +
     '<div class="pass-h">' + brandHtml() +
     '<div style="text-align:right"><div class="eyebrow">Hola</div><b style="font-size:14px">' + esc(c.nombre) + '</b></div></div>' +
     '<div class="pass-f"><div><div class="eyebrow">Mis puntos</div><div class="big" style="font-size:44px;line-height:1.1">' + pts(c) + '</div><div class="small muted">Equivalen a ' + fq(valorPts(pts(c))) + ' de descuento</div></div>' +
@@ -634,7 +657,7 @@ function passHtml(c) {
     st += '<div class="stamp ' + (on ? 'on' : gift ? 'gift' : 'off') + '">' + (on ? stampIcon() : gift ? GIFT : i) + '</div>';
   }
   var listo = prem(c) > 0;
-  return '<div class="card pass">' +
+  return '<div ' + passAttr() + '>' +
     '<div class="pass-h">' + brandHtml() +
     '<div style="text-align:right"><div class="eyebrow">Hola</div><b style="font-size:14px">' + esc(c.nombre) + '</b></div></div>' +
     '<div class="stamps">' + st + '</div>' +
@@ -1103,9 +1126,11 @@ function vPanel(tabActual) {
     '<div id="dwarn"></div>' +
     '<div class="row"><div class="field"><label for="d-font">Letra</label><select id="d-font"><option value="serif">Elegante (serif)</option><option value="sans">Limpia (sans)</option></select></div>' +
     '<div class="field"><label for="d-stamp">Sello</label><select id="d-stamp"><option value="corazon">Corazón</option><option value="estrella">Estrella</option><option value="check">Check</option></select></div></div>' +
-    '<div class="row"><div class="field"><label for="d-logotam">Tamaño del logo</label><select id="d-logotam"><option value="s">Pequeño</option><option value="m">Mediano</option><option value="l">Grande</option></select></div>' +
+    '<div class="row"><div class="field"><label for="d-logotam">Tamaño del logo</label><select id="d-logotam"><option value="s">Pequeño</option><option value="m">Mediano</option><option value="l">Grande</option><option value="xl">Extra grande (logo ancho)</option></select></div>' +
     '<div class="field"><label for="d-logonom">Nombre junto al logo</label><select id="d-logonom"><option value="si">Mostrar</option><option value="no">Ocultar</option></select></div></div>' +
     '<div class="field"><label for="d-logo">Logo</label><input id="d-logo" type="file" accept="image/*" style="height:auto;padding:10px 14px"><span class="muted small">PNG con fondo transparente se ve mejor. Se reduce y se guarda en este navegador.</span></div>' +
+    '<div class="field"><label for="d-fondo">Imagen de fondo de la tarjeta (opcional)</label><input id="d-fondo" type="file" accept="image/*" style="height:auto;padding:10px 14px"><span class="muted small">Una foto o diseño propio. Mejor vertical. Se reduce y se guarda en este navegador.</span></div>' +
+    (fondoOk() ? '<div class="row"><div class="field"><label for="d-velo">Velo claro sobre la imagen</label><select id="d-velo"><option value="0">Sin velo</option><option value="30">Suave</option><option value="55">Medio</option><option value="75">Fuerte</option></select><span class="muted small">Más velo = textos y sellos se leen mejor.</span></div><div class="field"><label>&nbsp;</label><button type="button" class="btn sec" data-a="quitarfondo">Quitar fondo</button></div></div>' : '') +
     '<div class="row"><button type="button" class="btn sec" data-a="quitarlogo">Quitar logo</button><button type="button" class="btn sec" data-a="resetdiseno">Restablecer diseño</button></div></div>' +
     '<div><div class="eyebrow" style="margin-bottom:8px">Vista previa</div><div id="dprev"></div></div></div></div>';
   var CT = cfg.control || {};
@@ -1170,7 +1195,7 @@ function dPreview() {
   var w = $('#dwarn'), cr = contraste('#FFFFFF', S.config.acento);
   w.innerHTML = cr < 3 ? '<span class="pill err">Contraste bajo: elige un color principal más oscuro para que se lean los sellos</span>' : '';
   var f = $('#d-font'), t = $('#d-stamp'), a = $('#d-acc'), b = $('#d-bg'), lt = $('#d-logotam'), ln = $('#d-logonom');
-  if (lt) lt.value = S.config.logoTam || 'm'; if (ln) ln.value = S.config.logoNombre === false ? 'no' : 'si';
+  var vl = $('#d-velo'); if (vl) vl.value = String(S.config.fondoVelo); if (lt) lt.value = S.config.logoTam || 'm'; if (ln) ln.value = S.config.logoNombre === false ? 'no' : 'si';
   if (f) f.value = S.config.fuente; if (t) t.value = S.config.sello; if (a) a.value = S.config.acento; if (b) b.value = S.config.fondo;
 }
 var PRESETS = [
@@ -1191,6 +1216,21 @@ function logoDesdeArchivo(file) {
       cv.width = Math.max(1, Math.round(im.width * k)); cv.height = Math.max(1, Math.round(im.height * k));
       cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
       setDiseno({ logo: cv.toDataURL('image/png') }); toast('Logo guardado');
+    };
+    im.onerror = function () { toast('No se pudo leer esa imagen'); };
+    im.src = rd.result;
+  };
+  rd.readAsDataURL(file);
+}
+function fondoDesdeArchivo(file) {
+  var rd = new FileReader();
+  rd.onload = function () {
+    var im = new Image();
+    im.onload = function () {
+      var k = Math.min(1, 720 / Math.min(im.width, im.height), 1100 / Math.max(im.width, im.height)), cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(im.width * k)); cv.height = Math.max(1, Math.round(im.height * k));
+      cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+      setDiseno({ fondoImg: cv.toDataURL('image/jpeg', 0.8) }); var sy = scrollY; route(); scrollTo(0, sy); toast('Fondo guardado');
     };
     im.onerror = function () { toast('No se pudo leer esa imagen'); };
     im.src = rd.result;
@@ -1290,7 +1330,8 @@ var actions = {
   ir: function (b) { var el = document.getElementById(b.dataset.t); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } },
   preset: function (b) { var q = PRESETS[Number(b.dataset.i)]; if (q) setDiseno({ acento: q.acento, fondo: q.fondo, fuente: q.fuente, sello: q.sello }); },
   quitarlogo: function () { setDiseno({ logo: '' }); toast('Logo quitado'); },
-  resetdiseno: function () { setDiseno({ acento: DEF.config.acento, fondo: DEF.config.fondo, fuente: DEF.config.fuente, sello: DEF.config.sello, logo: '', logoTam: 'm', logoNombre: true }); toast('Diseño restablecido'); },
+  quitarfondo: function () { setDiseno({ fondoImg: '' }); var sy = scrollY; route(); scrollTo(0, sy); toast('Fondo quitado'); },
+  resetdiseno: function () { setDiseno({ acento: DEF.config.acento, fondo: DEF.config.fondo, fuente: DEF.config.fuente, sello: DEF.config.sello, logo: '', logoTam: 'm', logoNombre: true, fondoImg: '', fondoVelo: 55 }); toast('Diseño restablecido'); },
   resetmsg: function () {
     $('#t-ina').value = DEF.config.plantillas.inactivos; $('#t-cum').value = DEF.config.plantillas.cumple; $('#t-cer').value = DEF.config.plantillas.cerca;
     toast('Textos originales cargados. Falta guardar ajustes');
@@ -1337,6 +1378,8 @@ app.addEventListener('change', function (e) {
   if (e.target.id === 'd-logonom') return setDiseno({ logoNombre: e.target.value === 'si' });
   if (e.target.id === 'd-font') return setDiseno({ fuente: e.target.value });
   if (e.target.id === 'd-stamp') return setDiseno({ sello: e.target.value });
+  if (e.target.id === 'd-velo') return setDiseno({ fondoVelo: +e.target.value });
+  if (e.target.id === 'd-fondo') { if (e.target.files[0]) fondoDesdeArchivo(e.target.files[0]); return; }
   if (e.target.id === 'd-logo') { if (e.target.files[0]) logoDesdeArchivo(e.target.files[0]); return; }
   if (e.target.id !== 'imp' || !e.target.files[0]) return;
   var rd = new FileReader();
@@ -1464,7 +1507,7 @@ app.addEventListener('submit', function (e) {
     S.config = { negocio: $('#a-neg').value.trim(),
       meses: meses, pin: $('#a-pin').value.trim(), aviso: $('#a-av').value.trim() || DEF.config.aviso,
       plantillas: { inactivos: $('#t-ina').value.trim() || DEF.config.plantillas.inactivos, cumple: $('#t-cum').value.trim() || DEF.config.plantillas.cumple, cerca: $('#t-cer').value.trim() || DEF.config.plantillas.cerca } };
-    ['acento', 'fondo', 'fuente', 'sello', 'logo', 'logoTam', 'logoNombre', 'niveles', 'pasos', 'pasosOculto', 'portal', 'meta', 'premio', 'modo', 'minimo', 'pts', 'ref', 'equipo', 'control', 'respaldo'].forEach(function (k) { S.config[k] = keep[k]; });
+    ['acento', 'fondo', 'fuente', 'sello', 'logo', 'logoTam', 'logoNombre', 'fondoImg', 'fondoVelo', 'niveles', 'pasos', 'pasosOculto', 'portal', 'meta', 'premio', 'modo', 'minimo', 'pts', 'ref', 'equipo', 'control', 'respaldo'].forEach(function (k) { S.config[k] = keep[k]; });
     save(); applyTheme(); toast('Ajustes guardados'); vPanel();
   }
 });
