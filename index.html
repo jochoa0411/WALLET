@@ -12,7 +12,11 @@
   color-scheme:light dark;
   --serif:ui-serif,"Iowan Old Style","Palatino Linotype",Georgia,serif;
   --soft:color-mix(in srgb, var(--text) 6%, transparent);
+  --b-panel:#FFFCFB; --b-text:#3B2626; --b-muted:#7A5F5B; --b-line:#EDD8D2; --b-field:#B89A94;
 }
+@media (prefers-color-scheme: dark){:root{--b-panel:#2A1C1F;--b-text:#F8EAE6;--b-muted:#BFA39E;--b-line:#4A3438;--b-field:#8F7570}}
+body.app{--bg:#fff;--panel:#fff;--text:#111;--muted:#666;--line:#e4e4e4;--field:#b3b3b3;--accent:#111;--on:#fff;--soft:rgba(0,0,0,.05);color-scheme:light}
+body.app .pass,body.app .mv,body.app .brandp{--bg:var(--b-bg,#1E1416);--panel:var(--b-panel);--text:var(--b-text);--muted:var(--b-muted);--line:var(--b-line);--field:var(--b-field);--accent:var(--b-accent);--on:var(--b-on)}
 @media (prefers-color-scheme: dark){
   :root{--bg:#1E1416; --panel:#2A1C1F; --text:#F8EAE6; --muted:#BFA39E; --line:#4A3438; --field:#8F7570; --ok:#6FD3A5; --err:#FF8A80}
 }
@@ -485,9 +489,11 @@ var SERIF = 'ui-serif,"Iowan Old Style","Palatino Linotype",Georgia,serif';
 function applyTheme() {
   var st = document.documentElement.style, dark = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
   st.setProperty('--accent', S.config.acento); st.setProperty('--on', onAcc());
+  st.setProperty('--b-accent', S.config.acento); st.setProperty('--b-on', onAcc());
   st.setProperty('--serif', S.config.fuente === 'sans' ? SANS : SERIF);
-  if (dark) st.removeProperty('--bg'); else st.setProperty('--bg', S.config.fondo);
-  var meta = document.querySelector('meta[name=theme-color]'); if (meta && !dark) meta.setAttribute('content', S.config.fondo);
+  if (dark) { st.removeProperty('--bg'); st.removeProperty('--b-bg'); } else { st.setProperty('--bg', S.config.fondo); st.setProperty('--b-bg', S.config.fondo); }
+  var esApp = /^#?\/?(caja|panel|ayuda)(\/|$)/.test(location.hash); document.body.classList.toggle('app', esApp);
+  var meta = document.querySelector('meta[name=theme-color]'); if (meta && !dark) meta.setAttribute('content', esApp ? '#ffffff' : S.config.fondo);
   st.setProperty('--logoh', (LOGO_H[S.config.logoTam] || 48) + 'px'); st.setProperty('--logow', (LOGO_W[S.config.logoTam] || 170) + 'px');
   $('#hName').textContent = S.config.negocio;
   $('#hName').hidden = !!(S.config.logo && S.config.logoNombre === false);
@@ -1256,7 +1262,7 @@ function vPanel(tabActual) {
     '<span class="muted small">"Desde" es lo mínimo que debe acumular el cliente, en la medida elegida arriba. El primer nivel empieza en 0.' + (esP() ? ' "Puntos x" multiplica los puntos que gana (1 = normal, 1.5 = 50% más).' : '') + '</span></div>' +
     '<div class="err-t" id="nvErr" role="alert"></div><button class="btn">Guardar niveles</button></form>' +
     '<h2 class="mt" id="s-ref">Invitar amigos</h2><div class="card stack"><p class="muted small">El bono por invitar amigos y por mencionarte en Instagram se configura junto al ranking de referidos.</p><button type="button" class="btn sec" style="align-self:flex-start" data-a="irref">Ir a Referidos</button></div>';
-  var pTienda =     '<h2 class="mt" id="s-portal">Portal del cliente</h2><form data-f="portal" class="card stack" novalidate>' +
+  var pTiendaPortal =     '<h2 class="mt" id="s-portal">Portal del cliente</h2><form data-f="portal" class="card stack" novalidate>' +
     '<p class="muted small">Esto lo ve el cliente al entrar al portal desde su tarjeta. Lo que dejes vacío no se muestra.</p>' +
     '<div class="field"><label for="pt-desc">Sobre la tienda</label><textarea id="pt-desc" placeholder="Ej. Estudio de uñas en Palín. Manicure, pedicure y diseños a mano.">' + esc(cfg.portal.descripcion) + '</textarea></div>' +
     '<div class="row"><div class="field"><label for="pt-hor">Horario</label><textarea id="pt-hor" style="min-height:70px" placeholder="Lun a Sáb 9:00 a 18:00">' + esc(cfg.portal.horario) + '</textarea></div>' +
@@ -1272,7 +1278,8 @@ function vPanel(tabActual) {
     '<span class="muted small">Los vales con fecha vencida dejan de mostrarse solos. Los últimos dos datos son opcionales.</span></div>' +
     '<div class="field"><label for="pt-leg">Política de privacidad (una idea por línea; deja vacío para usar la plantilla)</label><button type="button" class="btn small sec" data-a="plantillapriv" style="align-self:flex-start">Ver la plantilla</button><textarea id="pt-leg" style="min-height:120px">' + esc(cfg.portal.privacidad || '') + '</textarea></div>' +
     '<div class="field"><label for="pt-con">Condiciones (una por línea)</label><button type="button" class="btn small sec" data-a="plantillacond" style="align-self:flex-start">Usar plantilla de condiciones</button><textarea id="pt-con" style="min-height:140px">' + esc(cfg.portal.condiciones) + '</textarea></div>' +
-    '<button class="btn">Guardar portal</button> <a class="btn sec" href="#/portal">Ver cómo se ve</a></form>' +     '<h2 class="mt" id="s-diseno">Diseño de la tarjeta</h2><div class="card stack"><div class="dgrid"><div class="stack">' +
+    '<button class="btn">Guardar portal</button> <a class="btn sec" href="#/portal">Ver cómo se ve</a></form>';
+  var pTiendaDiseno = '<h2 class="mt" id="s-diseno">Diseño de la tarjeta</h2><div class="card stack"><div class="dgrid"><div class="stack">' +
     '<div><label>Plantillas listas (toca una)</label><div class="tpls">' + PRESETS.map(function (q, i) { return '<button type="button" class="tpl" data-a="preset" data-i="' + i + '">' + presetMini(q) + '<b>' + q.n + '</b></button>'; }).join('') + '<button type="button" class="tpl own" data-a="propia"><span class="tpl-p"><b style="font-size:26px">+</b></span><b>Crear la mía</b></button></div></div>' +
     '<div class="row"><div class="field"><label for="d-acc">Color principal</label><input id="d-acc" type="color" value="' + esc(cfg.acento) + '"></div>' +
     '<div class="field"><label for="d-bg">Color de fondo</label><input id="d-bg" type="color" value="' + esc(cfg.fondo) + '"></div></div>' +
@@ -1289,6 +1296,8 @@ function vPanel(tabActual) {
     (fondoOk() ? '<div class="row"><div class="field"><label for="d-velo">Velo claro sobre la imagen</label><select id="d-velo"><option value="0">Sin velo</option><option value="30">Suave</option><option value="55">Medio</option><option value="75">Fuerte</option></select><span class="muted small">Más velo = textos y sellos se leen mejor.</span></div><div class="field"><label>&nbsp;</label><button type="button" class="btn sec" data-a="quitarfondo">Quitar fondo</button></div></div>' : '') +
     '<div class="row"><button type="button" class="btn sec" data-a="quitarlogo">Quitar logo</button><button type="button" class="btn sec" data-a="resetdiseno">Restablecer diseño</button></div></div>' +
     '<div><div class="eyebrow" style="margin-bottom:8px">Vista previa</div><div id="dprev"></div></div></div></div>';
+  var TS = sessionStorage.getItem('tsec') === 'diseno' ? 'diseno' : 'portal';
+  var pTienda = '<div class="tabs sub">' + [['portal', 'Portal del cliente'], ['diseno', 'Diseño de la tarjeta']].map(function (t) { return '<button type="button" class="tab' + (TS === t[0] ? ' on' : '') + '" data-a="tsec" data-s="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>' + (TS === 'diseno' ? pTiendaDiseno : pTiendaPortal);
   var CT = cfg.control || {};
   var pEquipo = '<h2 class="mt" id="s-equipo">Equipo y control</h2><form data-f="equipo" class="card stack" novalidate>' +
     '<p class="muted small" style="line-height:1.5">Cada persona entra con su propio PIN y todo lo que haga queda a su nombre y sucursal. Si no agregas a nadie, todos usan el PIN de Ajustes como administrador.</p>' +
@@ -1531,6 +1540,7 @@ var actions = {
   plantillacond: function () { var t = $('#pt-con'); if (t) t.value = PLANTILLA_COND; toast('Plantilla cargada: revísala y guarda'); },
   ptab: function (b) { ptabC = b.dataset.t; vPortal(portalId); window.scrollTo(0, 0); },
   tab: function (b) { var t = b.dataset.t; if (t === 'recompensas') { RW.v = 'lista'; RW.sec = 'rec'; } if (t === 'clientes') { CL.id = null; CL.sec = 'lista'; } if (t === 'mensajes' && !MD) MSEC = 'msg'; vPanel(b.dataset.t); window.scrollTo(0, 0); },
+  tsec: function (b) { sessionStorage.setItem('tsec', b.dataset.s); vPanel('tienda'); },
   ocultarpasos: function () { S.config.pasosOculto = true; save(); vPanel(); },
   abrir: function (b) { sessionStorage.setItem('preq', b.dataset.id); location.hash = '#/caja'; },
   modo: function (b) {
