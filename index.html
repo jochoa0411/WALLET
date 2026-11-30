@@ -125,6 +125,32 @@ input[type=date]{-webkit-appearance:none;appearance:none;min-height:48px;text-al
 .pbar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}
 .pbar i{display:block;height:100%;background:var(--accent);border-radius:5px}
 .presets{display:flex;gap:8px;flex-wrap:wrap}
+.msteps{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.msteps b{display:inline-flex;align-items:center;gap:6px;font-weight:600}
+.msteps b i{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--line);display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-size:12px}
+.msteps b.on{color:var(--text)}.msteps b.on i{background:var(--accent);border-color:var(--accent);color:var(--on,#fff)}
+.msteps b.ok i{background:var(--ok);border-color:var(--ok);color:#fff}
+.mwrap{background:#F3F1F6;border-radius:18px;padding:16px;display:flex;justify-content:center}
+.mv{background:#fff;color:#222;width:100%;max-width:340px;border-radius:12px;overflow:hidden;box-shadow:0 2px 14px rgba(0,0,0,.08);font-family:-apple-system,"Helvetica Neue",Arial,sans-serif}
+.mv.d{max-width:560px}
+.mv .mh{padding:14px 18px;border-bottom:1px solid #eee;display:flex;justify-content:center;color:#222}
+.mv .mb{padding:18px;display:flex;flex-direction:column;gap:10px;color:#222}
+.mv .blk{border:2px solid transparent;border-radius:8px;cursor:pointer;padding:4px;position:relative}
+.mv .blk:hover{border-color:#d9d4e8}.mv .blk.sel{border-color:var(--accent)}
+.mv h3{margin:0;font-size:22px;line-height:1.25;text-align:center;color:#222}
+.mv p{margin:0;font-size:14px;line-height:1.55;text-align:center;color:#444}
+.mv img.mi{width:100%;display:block;border-radius:6px}
+.mv .ph{height:90px;background:#ECE9F3;color:#8a84a3;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:13px}
+.mv .mbtn{align-self:center;background:var(--accent);color:var(--on,#fff);padding:11px 22px;border-radius:999px;font-weight:600;font-size:14px;text-decoration:none;display:inline-block}
+.mv hr{border:0;border-top:1px solid #e6e3ee;margin:4px 0}
+.mv .mq{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;letter-spacing:1.5px;color:#333}
+.mv .mc{border:1px solid #eee;border-radius:12px;padding:12px;text-align:center;background:#FAFAFC}
+.mv .mc big{display:block;font-size:26px;font-weight:600;color:var(--accent)}
+.mv .ms{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}.mv .ms span{background:#F0EEF6;border-radius:999px;padding:5px 12px;font-size:12px;color:#555}
+.addgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.addgrid button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 4px;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:12px;font:inherit;font-size:12px;cursor:pointer}
+.tagrow{display:flex;gap:6px;flex-wrap:wrap}.tagrow button{border:0;background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent);border-radius:8px;padding:6px 10px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+
 .tpls{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:8px}
 .tpl{display:flex;flex-direction:column;align-items:stretch;gap:6px;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:14px;padding:6px;font:inherit;font-size:12px;cursor:pointer;text-align:center}
 .tpl-p{height:70px;border-radius:9px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;gap:5px}
@@ -159,7 +185,7 @@ document.addEventListener('DOMContentLoaded', function () {
 var KEY = 'lealtad.v1';
 var DEF = {
   config: {
-    negocio: 'Nail Studio', acento: '#A8475F', fondo: '#FBF1EE', fuente: 'serif', sello: 'corazon', logo: '', logoTam: 'm', logoNombre: true, fondoImg: '', fondoVelo: 55, tarjeta: '', banda: '', selloImg: '', meta: 5, premio: 'Un diseño de uñas gratis', meses: 12, pin: '1234',
+    negocio: 'Nail Studio', acento: '#A8475F', fondo: '#FBF1EE', fuente: 'serif', sello: 'corazon', logo: '', logoTam: 'm', logoNombre: true, fondoImg: '', fondoVelo: 55, tarjeta: '', banda: '', selloImg: '', mensajes: [], meta: 5, premio: 'Un diseño de uñas gratis', meses: 12, pin: '1234',
     aviso: 'Acepto el aviso de privacidad y que se use mi información para mi programa de recompensas y promociones.',
     niveles: { activo: true, metrica: 'visitas', lista: [
       { n: 'Inicial', desde: 0, b: '', mult: 1 }, { n: 'Bronce', desde: 5, b: '', mult: 1 },
@@ -1128,9 +1154,9 @@ function vPanel(tabActual) {
   });
   var L = listas(), inactivos = L.inactivos, cumples = L.cumples, cerca = L.cerca;
   var tab = tabActual || sessionStorage.getItem('ptab') || 'inicio';
-  if (['inicio', 'clientes', 'programa', 'tienda', 'ajustes'].indexOf(tab) < 0) tab = 'inicio';
+  if (['inicio', 'clientes', 'programa', 'tienda', 'mensajes', 'ajustes'].indexOf(tab) < 0) tab = 'inicio';
   sessionStorage.setItem('ptab', tab);
-  var tabs = [['inicio', 'Inicio'], ['clientes', 'Clientes'], ['programa', 'Programa'], ['tienda', 'Mi tienda'], ['ajustes', 'Ajustes']];
+  var tabs = [['inicio', 'Inicio'], ['clientes', 'Clientes'], ['programa', 'Programa'], ['tienda', 'Mi tienda'], ['mensajes', 'Mensajes'], ['ajustes', 'Ajustes']];
   var bar = '<div class="tabs" role="tablist">' + tabs.map(function (x) { return '<button class="tab' + (x[0] === tab ? ' on' : '') + '" role="tab" aria-selected="' + (x[0] === tab) + '" data-a="tab" data-t="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
   var modoCard = '<div class="card stack" style="margin-bottom:16px"><div class="eyebrow">¿Cómo premias a tus clientes?</div>' +
     '<div class="row"><button class="btn' + (esP() ? ' sec' : '') + '" data-a="modo" data-m="sellos">Sellos por visita</button><button class="btn' + (esP() ? '' : ' sec') + '" data-a="modo" data-m="puntos">Puntos por monto</button></div>' +
@@ -1242,8 +1268,8 @@ function vPanel(tabActual) {
     '<details><summary>Datos de ejemplo para una demostración</summary><div class="row mt"><button type="button" class="btn sec" data-a="demo">Cargar clientes de ejemplo</button><button type="button" class="btn sec" data-a="borrar">Borrar todos los clientes</button></div></details></form>' + '<details class="mt"><summary>Respaldo y datos</summary><div class="card stack mt"><div class="row">' +
     '<button class="btn sec" data-a="csv">Exportar clientes (Excel/CSV)</button><button class="btn sec" data-a="json">Descargar respaldo</button>' +
     '<label class="btn sec" style="cursor:pointer">Restaurar respaldo<input id="imp" type="file" accept="application/json" hidden></label></div></div></details>';
-  var cuerpo = { inicio: pInicio, clientes: pClientes, programa: pPrograma, tienda: pTienda, ajustes: pAjustes.replace('<details class="mt"><summary>Respaldo y datos</summary>', pEquipo + '<details class="mt"><summary>Respaldo y datos</summary>') }[tab];
-  var titulo = { inicio: 'Resumen', clientes: 'Clientes', programa: 'Programa', tienda: 'Mi tienda', ajustes: 'Ajustes' }[tab];
+  var cuerpo = { inicio: pInicio, clientes: pClientes, programa: pPrograma, tienda: pTienda, mensajes: pMensajes(), ajustes: pAjustes.replace('<details class="mt"><summary>Respaldo y datos</summary>', pEquipo + '<details class="mt"><summary>Respaldo y datos</summary>') }[tab];
+  var titulo = { inicio: 'Resumen', clientes: 'Clientes', programa: 'Programa', tienda: 'Mi tienda', mensajes: 'Mensajes', ajustes: 'Ajustes' }[tab];
   app.innerHTML = '<h1>' + titulo + '</h1>' + (tab === 'inicio' ? '<p class="lead">Versión de prueba: los datos se guardan solo en este navegador.</p>' : '<p class="lead"></p>') + bar + cuerpo;
   dPreview(); retornoHint();
 }
@@ -1496,6 +1522,183 @@ var actions = {
 app.addEventListener('change', function (e) {
   if (e.target && e.target.id === 'rep-mes') { sessionStorage.setItem('rmes', e.target.value); vPanel(); }
 });
+
+/* ---------- Mensajes ---------- */
+var MD = null, MSEL = 0, MVIEW = 'm', MFOCUS = null;
+var MTAGS = [['nombre', 'Nombre'], ['puntos', 'Puntos'], ['avance', 'Avance'], ['faltan', 'Faltan'], ['premio', 'Premio'], ['nivel', 'Nivel'], ['negocio', 'Negocio']];
+var MBLQ = {
+  titulo: ['Título', '<path d="M4 7V4h16v3M9 20h6M12 4v16"/>'], texto: ['Texto', '<path d="M17 6H3M21 12H3M15 18H3"/>'],
+  imagen: ['Imagen', '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>'],
+  boton: ['Botón', '<rect x="3" y="8" width="18" height="8" rx="4"/>'], tarjeta: ['Mi avance', '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>'],
+  qr: ['Código QR', '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M20 20h.01"/>'],
+  divisor: ['Divisor', '<path d="M3 12h18"/>'], espacio: ['Espacio', '<path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"/>'],
+  social: ['Redes', '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>']
+};
+function svgP(path, sz) { return '<svg width="' + sz + '" height="' + sz + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + '</svg>'; }
+var M_PLANT = {
+  cumple: { n: 'Cumpleaños', aud: 'cumples', b: [{ t: 'titulo', x: '¡Feliz cumpleaños, {nombre}!' }, { t: 'texto', x: 'En {negocio} queremos celebrarte. Pasa este mes y te tenemos un detalle.' }, { t: 'tarjeta' }, { t: 'boton', x: 'Ver mi tarjeta', u: '' }] },
+  extranamos: { n: 'Te extrañamos', aud: 'inactivos', b: [{ t: 'titulo', x: '{nombre}, te extrañamos' }, { t: 'texto', x: 'Hace tiempo que no te vemos por {negocio}. Pasa esta semana y sigue sumando: llevas {avance}.' }, { t: 'tarjeta' }, { t: 'boton', x: 'Ver mi tarjeta', u: '' }] },
+  premio: { n: 'Estás cerca del premio', aud: 'cerca', b: [{ t: 'titulo', x: '¡Casi lo logras, {nombre}!' }, { t: 'texto', x: 'Te faltan {faltan} {unidad} para {premio}. Te esperamos en {negocio}.' }, { t: 'tarjeta' }, { t: 'qr' }] },
+  novedad: { n: 'Promoción o novedad', aud: 'todos', b: [{ t: 'imagen', src: '' }, { t: 'titulo', x: 'Novedad en {negocio}' }, { t: 'texto', x: 'Hola {nombre}, escribe aquí tu promoción: qué es, hasta cuándo y cómo aprovecharla.' }, { t: 'boton', x: 'Ver mi tarjeta', u: '' }, { t: 'divisor' }, { t: 'social' }] }
+};
+function mSample() { return S.clientes[0] || { id: 'DEMO0000', nombre: 'María López', telefono: '', creado: new Date().toISOString(), compras: Math.max(1, Math.min(S.config.meta - 1, 3)), puntos: 210, canjes: 0, historial: [] }; }
+function mNuevo(k) {
+  var T = M_PLANT[k] || { n: 'Mensaje nuevo', aud: 'todos', b: [{ t: 'titulo', x: 'Hola {nombre}' }, { t: 'texto', x: '' }] };
+  MD = { id: 'm' + Date.now().toString(36), n: T.n, canal: 'wa', aud: T.aud, asunto: T.n + ' · ' + S.config.negocio, bloques: JSON.parse(JSON.stringify(T.b)), estilo: { logo: true }, paso: 1, creado: new Date().toISOString(), enviado: [] };
+  MSEL = 0;
+}
+function mTxt(v, c) { return esc(msg(v, c)).replace(/\n/g, '<br>'); }
+function mBase() { return location.href.split('#')[0]; }
+function mLink(b, c) { var u = (b.u || '').trim(); return /^https?:\/\//i.test(u) ? u : mBase() + '#/portal/' + c.id; }
+function mBloque(b, c, i, edit) {
+  var h = '';
+  if (b.t === 'titulo') h = '<h3>' + mTxt(b.x, c) + '</h3>';
+  else if (b.t === 'texto') h = '<p>' + mTxt(b.x, c) + '</p>';
+  else if (b.t === 'imagen') h = imgOk(b.src) ? '<img class="mi" alt="" src="' + b.src + '">' : '<div class="ph">Aquí va tu imagen</div>';
+  else if (b.t === 'boton') h = '<a class="mbtn" href="' + esc(mLink(b, c)) + '" target="_blank" rel="noopener">' + mTxt(b.x || 'Ver mi tarjeta', c) + '</a>';
+  else if (b.t === 'tarjeta') h = '<div class="mc">' + (esP() ? '<small>Tus puntos</small><big>' + pts(c) + '</big>' : '<small>Tu avance</small><big>' + llenos(c) + ' de ' + S.config.meta + '</big>') + '<small>Premio: ' + esc(esP() ? (proximo(c) ? proximo(c).n : 'a tu elección') : S.config.premio) + '</small></div>';
+  else if (b.t === 'qr') h = '<div class="mq">' + qrSvg(c.id) + '<span>' + esc(c.id) + '</span></div>';
+  else if (b.t === 'divisor') h = '<hr>';
+  else if (b.t === 'espacio') h = '<div style="height:' + (+b.h || 24) + 'px"></div>';
+  else if (b.t === 'social') {
+    var P = S.config.portal, r = [['instagram', 'Instagram'], ['facebook', 'Facebook'], ['tiktok', 'TikTok'], ['whatsapp', 'WhatsApp'], ['web', 'Sitio web']].filter(function (x) { return (P[x[0]] || '').trim(); });
+    h = '<div class="ms">' + (r.length ? r.map(function (x) { return '<span>' + x[1] + '</span>'; }).join('') : '<span>Agrega tus redes en Mi tienda</span>') + '</div>';
+  }
+  return edit ? '<div class="blk' + (i === MSEL ? ' sel' : '') + '" data-a="msel" data-i="' + i + '">' + h + '</div>' : '<div style="padding:4px">' + h + '</div>';
+}
+function mPrev(c, edit) {
+  c = c || mSample();
+  return '<div class="mwrap"><div class="mv ' + (MVIEW === 'd' ? 'd' : 'm') + '">' + (MD.estilo.logo ? '<div class="mh">' + brandHtml() + '</div>' : '') + '<div class="mb">' + MD.bloques.map(function (b, i) { return mBloque(b, c, i, edit); }).join('') + '</div></div></div>';
+}
+function mPrevUpd() { var e = $('#mprev'); if (e) e.innerHTML = mPrev(null, true); }
+function mCampos() {
+  var b = MD.bloques[MSEL]; if (!b) return '<p class="muted small">Toca un bloque de la vista previa para editarlo, o agrega uno nuevo.</p>';
+  var f = '<div class="eyebrow">' + MBLQ[b.t][0] + '</div>';
+  if (b.t === 'titulo' || b.t === 'texto') f += '<div class="field"><label for="m-x">Contenido</label><textarea id="m-x" data-mf="x" rows="' + (b.t === 'texto' ? 4 : 2) + '">' + esc(b.x || '') + '</textarea></div><div class="tagrow">' + MTAGS.map(function (t) { return '<button type="button" data-a="mtag" data-k="' + t[0] + '">+ ' + t[1] + '</button>'; }).join('') + '</div><span class="muted small">Toca una etiqueta para insertar el dato de cada cliente.</span>';
+  else if (b.t === 'boton') f += '<div class="field"><label for="m-x">Texto del botón</label><input id="m-x" data-mf="x" value="' + esc(b.x || '') + '"></div><div class="field"><label for="m-u">Enlace (vacío = abre su tarjeta)</label><input id="m-u" data-mf="u" inputmode="url" placeholder="https://..." value="' + esc(b.u || '') + '"></div>';
+  else if (b.t === 'imagen') f += '<div class="field"><label for="m-img">Imagen</label><input id="m-img" type="file" accept="image/*" style="height:auto;padding:10px 14px"></div>' + (imgOk(b.src) ? '<button type="button" class="btn sec small" data-a="mquitarimg">Quitar imagen</button>' : '');
+  else if (b.t === 'espacio') f += '<div class="field"><label for="m-h">Alto</label><input id="m-h" data-mf="h" type="range" min="8" max="80" value="' + (+b.h || 24) + '"></div>';
+  else if (b.t === 'tarjeta') f += '<p class="muted small">Muestra el avance real de cada cliente: sellos o puntos y su premio.</p>';
+  else if (b.t === 'qr') f += '<p class="muted small">Muestra el código de cada cliente. Se ve en el correo y en la vista previa; en WhatsApp se envía el enlace a su tarjeta.</p>';
+  else if (b.t === 'social') f += '<p class="muted small">Muestra las redes que llenaste en Mi tienda.</p>';
+  else f += '<p class="muted small">Sin ajustes.</p>';
+  return f + '<div class="row" style="margin-top:6px"><button type="button" class="btn sec small" data-a="mmover" data-d="-1" aria-label="Subir">↑ Subir</button><button type="button" class="btn sec small" data-a="mmover" data-d="1" aria-label="Bajar">↓ Bajar</button><button type="button" class="btn sec small" data-a="mdup">Duplicar</button><button type="button" class="btn sec small" data-a="mdel">Eliminar</button></div>';
+}
+function mAud() {
+  var L = listas(), k = MD.aud, lista = L[k] || L.todos;
+  if (MD.canal === 'correo') lista = lista.filter(function (c) { return /@/.test(c.correo || ''); });
+  return lista;
+}
+function mPlano(c, wa_) {
+  var out = [];
+  MD.bloques.forEach(function (b) {
+    if (b.t === 'titulo') out.push(wa_ ? '*' + msg(b.x, c) + '*' : msg(b.x, c).toUpperCase());
+    else if (b.t === 'texto') out.push(msg(b.x, c));
+    else if (b.t === 'tarjeta') out.push(esP() ? 'Tus puntos: ' + pts(c) : 'Tu avance: ' + llenos(c) + ' de ' + S.config.meta);
+    else if (b.t === 'boton') out.push((msg(b.x || 'Ver mi tarjeta', c)) + ': ' + mLink(b, c));
+    else if (b.t === 'qr') out.push('Tu código: ' + c.id);
+  });
+  return out.filter(Boolean).join('\n\n');
+}
+function mPaso() {
+  var p = MD.paso, h = '';
+  if (p === 1) {
+    h = '<div class="row" style="justify-content:space-between;align-items:center"><div class="row"><button type="button" class="btn small ' + (MVIEW === 'm' ? '' : 'sec') + '" data-a="mview" data-v="m">Móvil</button><button type="button" class="btn small ' + (MVIEW === 'd' ? '' : 'sec') + '" data-a="mview" data-v="d">Escritorio</button></div><button type="button" class="btn small sec" data-a="mguardar">Guardar</button></div>' +
+      '<div id="mprev">' + mPrev(null, true) + '</div>' +
+      '<div class="card stack"><div class="eyebrow">Agregar bloque</div><div class="addgrid">' + Object.keys(MBLQ).map(function (k) { return '<button type="button" data-a="madd" data-k="' + k + '">' + svgP(MBLQ[k][1], 22) + MBLQ[k][0] + '</button>'; }).join('') + '</div></div>' +
+      '<div class="card stack" id="mcampos">' + mCampos() + '</div>' +
+      '<div class="card stack"><div class="eyebrow">Estilo</div><label class="row" style="align-items:center;gap:10px;justify-content:flex-start"><input type="checkbox" id="m-logo"' + (MD.estilo.logo ? ' checked' : '') + ' style="width:auto;height:auto"> Mostrar mi logo arriba</label><span class="muted small">Los colores y el logo salen de tu diseño en Mi tienda.</span></div>';
+  } else if (p === 2) {
+    h = '<div class="card stack"><div class="field"><label for="m-n">Nombre interno (solo lo ves tú)</label><input id="m-n" value="' + esc(MD.n) + '"></div>' +
+      '<div class="field"><label for="m-canal">¿Por dónde se envía?</label><select id="m-canal"><option value="wa"' + (MD.canal === 'wa' ? ' selected' : '') + '>WhatsApp</option><option value="correo"' + (MD.canal === 'correo' ? ' selected' : '') + '>Correo electrónico</option></select></div>' +
+      (MD.canal === 'correo' ? '<div class="field"><label for="m-asu">Asunto del correo</label><input id="m-asu" value="' + esc(MD.asunto) + '"></div>' : '<p class="muted small">En WhatsApp se envía el texto del mensaje con el enlace. Las imágenes y el QR no viajan en el chat.</p>') + '</div>';
+  } else if (p === 3) {
+    var L = listas(), op = [['todos', 'Todos los clientes'], ['inactivos', 'Sin comprar hace 30 días'], ['cumples', 'Cumpleaños este mes'], ['cerca', 'Cerca del premio']];
+    h = '<div class="card stack"><div class="field"><label for="m-aud">¿A quién va?</label><select id="m-aud">' + op.map(function (o) { return '<option value="' + o[0] + '"' + (MD.aud === o[0] ? ' selected' : '') + '>' + o[1] + ' (' + L[o[0]].length + ')</option>'; }).join('') + '</select></div>' +
+      '<p><b>' + mAud().length + '</b> ' + (mAud().length === 1 ? 'cliente recibirá' : 'clientes recibirán') + ' este mensaje.</p>' +
+      '<p class="muted small">Solo se incluyen clientes que aceptaron promociones y cuya tarjeta no está bloqueada' + (MD.canal === 'correo' ? ', y que dejaron correo' : '') + '. Hay ' + (S.clientes.length - L.todos.length) + ' excluidos por esa razón.</p></div>';
+  } else {
+    var rec = mAud(), wa_ = MD.canal === 'wa';
+    h = '<div class="card stack"><h2>' + esc(MD.n) + '</h2><div class="muted small">' + (wa_ ? 'WhatsApp' : 'Correo · ' + esc(MD.asunto)) + ' · ' + rec.length + (rec.length === 1 ? ' destinatario' : ' destinatarios') + (MD.enviado.length ? ' · enviada ' + MD.enviado.length + (MD.enviado.length === 1 ? ' vez' : ' veces') : '') + '</div>' +
+      '<div id="mprev">' + mPrev(rec[0] || mSample(), false) + '</div></div>' +
+      '<div class="card stack"><h2>Enviar</h2><p class="muted small">Envío asistido: cada botón abre el chat o el correo con el mensaje ya personalizado. El envío automático a todos de una vez llega cuando conectemos la nube.</p>' +
+      (rec.length ? '<div class="list">' + rec.slice(0, 40).map(function (c) {
+        var link = wa_ ? wa(c, mPlano(c, true)) : 'mailto:' + encodeURIComponent(c.correo) + '?subject=' + encodeURIComponent(msg(MD.asunto, c)) + '&body=' + encodeURIComponent(mPlano(c));
+        return '<div><span>' + esc(c.nombre) + '<span class="muted small"> · ' + esc(wa_ ? c.telefono : c.correo) + '</span></span><a class="btn small sec" target="_blank" rel="noopener" href="' + link + '">' + (wa_ ? 'WhatsApp' : 'Correo') + '</a></div>';
+      }).join('') + '</div>' + (rec.length > 40 ? '<p class="muted small">Se muestran los primeros 40 de ' + rec.length + '.</p>' : '') : '<p class="muted small">No hay destinatarios en este grupo.</p>') +
+      '<div class="row"><button type="button" class="btn sec" data-a="mcopiar">Copiar texto de ejemplo</button><button type="button" class="btn" data-a="menviada">Marcar como enviada</button></div></div>';
+  }
+  return h;
+}
+function mHtml() {
+  if (!MD) {
+    var lst = S.config.mensajes || [], tipo = { wa: 'WhatsApp', correo: 'Correo' }, aud = { todos: 'Todos', inactivos: 'Sin comprar hace 30 días', cumples: 'Cumpleaños', cerca: 'Cerca del premio' };
+    return '<p class="lead">Crea mensajes con tu logo y tus colores, elige a quién va y envíalos desde aquí.</p>' +
+      '<div class="card stack"><div class="eyebrow">Nuevo mensaje, empieza con una plantilla</div><div class="tpls">' + Object.keys(M_PLANT).map(function (k) { return '<button type="button" class="tpl" data-a="mnuevo" data-k="' + k + '"><span class="tpl-p">' + svgP(MBLQ.texto[1], 26) + '</span><b>' + M_PLANT[k].n + '</b></button>'; }).join('') + '<button type="button" class="tpl own" data-a="mnuevo" data-k="vacio"><span class="tpl-p"><b style="font-size:26px">+</b></span><b>En blanco</b></button></div></div>' +
+      '<h2 class="mt">Mis mensajes</h2>' + (lst.length ? '<div class="card"><div class="list">' + lst.map(function (m) {
+        return '<div><span><b>' + esc(m.n) + '</b><span class="muted small" style="display:block">' + tipo[m.canal] + ' · ' + aud[m.aud] + (m.enviado && m.enviado.length ? ' · enviado' : ' · borrador') + '</span></span><span class="row"><button type="button" class="btn small sec" data-a="mabrir" data-id="' + esc(m.id) + '">Abrir</button><button type="button" class="btn small sec" data-a="mborrar" data-id="' + esc(m.id) + '">Eliminar</button></span></div>';
+      }).join('') + '</div></div>' : '<p class="muted small">Aún no hay mensajes guardados.</p>');
+  }
+  var nom = ['Contenido', 'Información', 'Destinatarios', 'Revisar y enviar'];
+  return '<div class="stack"><div class="row" style="justify-content:space-between;align-items:center"><button type="button" class="btn small sec" data-a="msalir">← Mis mensajes</button><div class="row">' +
+    (MD.paso > 1 ? '<button type="button" class="btn small sec" data-a="mpaso" data-d="-1">Anterior</button>' : '') + (MD.paso < 4 ? '<button type="button" class="btn small" data-a="mpaso" data-d="1">Siguiente</button>' : '') + '</div></div>' +
+    '<div class="msteps">' + nom.map(function (n, i) { return '<b class="' + (i + 1 === MD.paso ? 'on' : i + 1 < MD.paso ? 'ok' : '') + '"><i>' + (i + 1 < MD.paso ? '✓' : i + 1) + '</i>' + n + '</b>'; }).join('') + '</div>' + mPaso() + '</div>';
+}
+function pMensajes() { return '<div id="msgApp">' + mHtml() + '</div>'; }
+function mRender() { var e = $('#msgApp'); if (e) e.innerHTML = mHtml(); }
+function mGuardar(quiet) {
+  var l = (S.config.mensajes || []).slice(), i = l.findIndex(function (m) { return m.id === MD.id; }), cp = JSON.parse(JSON.stringify(MD)); delete cp.paso;
+  if (i >= 0) l[i] = cp; else l.unshift(cp);
+  S.config.mensajes = l; save(); if (!quiet) toast('Mensaje guardado');
+}
+Object.assign(actions, {
+  mnuevo: function (b) { mNuevo(b.dataset.k); mRender(); window.scrollTo(0, 0); },
+  mabrir: function (b) { var m = (S.config.mensajes || []).filter(function (x) { return x.id === b.dataset.id; })[0]; if (!m) return; MD = Object.assign({ enviado: [], estilo: { logo: true } }, JSON.parse(JSON.stringify(m)), { paso: 1 }); MSEL = 0; mRender(); window.scrollTo(0, 0); },
+  mborrar: function (b) { if (!confirm('¿Eliminar este mensaje?')) return; S.config.mensajes = (S.config.mensajes || []).filter(function (x) { return x.id !== b.dataset.id; }); save(); mRender(); },
+  msalir: function () { mGuardar(true); MD = null; mRender(); },
+  mpaso: function (b) { MD.paso = Math.max(1, Math.min(4, MD.paso + Number(b.dataset.d))); mGuardar(true); mRender(); window.scrollTo(0, 0); },
+  mview: function (b) { MVIEW = b.dataset.v; mRender(); },
+  msel: function (b) { MSEL = Number(b.dataset.i); mRender(); var e = $('#mcampos'); if (e && e.scrollIntoView) e.scrollIntoView({ block: 'center', behavior: 'smooth' }); },
+  madd: function (b) { var t = b.dataset.k, n = { t: t }; if (t === 'titulo') n.x = 'Título'; if (t === 'texto') n.x = 'Escribe aquí tu mensaje'; if (t === 'boton') { n.x = 'Ver mi tarjeta'; n.u = ''; } if (t === 'imagen') n.src = ''; if (t === 'espacio') n.h = 24; MD.bloques.splice(MSEL + 1, 0, n); MSEL = MSEL + 1; mRender(); var e = $('#mcampos'); if (e && e.scrollIntoView) e.scrollIntoView({ block: 'center', behavior: 'smooth' }); },
+  mdel: function () { MD.bloques.splice(MSEL, 1); MSEL = Math.max(0, MSEL - 1); mRender(); },
+  mdup: function () { var c = JSON.parse(JSON.stringify(MD.bloques[MSEL])); MD.bloques.splice(MSEL + 1, 0, c); MSEL++; mRender(); },
+  mmover: function (b) { var d = Number(b.dataset.d), j = MSEL + d; if (j < 0 || j >= MD.bloques.length) return; var t = MD.bloques[MSEL]; MD.bloques[MSEL] = MD.bloques[j]; MD.bloques[j] = t; MSEL = j; mRender(); },
+  mquitarimg: function () { MD.bloques[MSEL].src = ''; mRender(); },
+  mtag: function (b) {
+    var el = MFOCUS && document.body.contains(MFOCUS) ? MFOCUS : $('#m-x'); if (!el) return;
+    var t = '{' + b.dataset.k + '}', a = el.selectionStart == null ? el.value.length : el.selectionStart, z = el.selectionEnd == null ? a : el.selectionEnd;
+    el.value = el.value.slice(0, a) + t + el.value.slice(z); el.focus(); el.setSelectionRange(a + t.length, a + t.length);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  },
+  mguardar: function () { mGuardar(); },
+  mcopiar: function () { var t = mPlano(mAud()[0] || mSample()); if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { toast('Texto copiado'); }, function () { toast('No se pudo copiar'); }); else toast('No se pudo copiar'); },
+  menviada: function () { MD.enviado.push(new Date().toISOString()); mGuardar(true); toast('Marcada como enviada'); mRender(); }
+});
+app.addEventListener('input', function (e) {
+  if (!MD) return; var t = e.target, f = t.dataset && t.dataset.mf;
+  if (f) { var b = MD.bloques[MSEL]; if (b) { b[f] = f === 'h' ? Number(t.value) : t.value; mPrevUpd(); } return; }
+  if (t.id === 'm-n') MD.n = t.value; else if (t.id === 'm-asu') MD.asunto = t.value;
+});
+app.addEventListener('focusin', function (e) { if (e.target.dataset && e.target.dataset.mf) MFOCUS = e.target; });
+app.addEventListener('change', function (e) {
+  if (!MD) return; var t = e.target;
+  if (t.id === 'm-canal') { MD.canal = t.value; mRender(); }
+  else if (t.id === 'm-aud') { MD.aud = t.value; mRender(); }
+  else if (t.id === 'm-logo') { MD.estilo.logo = t.checked; mPrevUpd(); }
+  else if (t.id === 'm-img' && t.files[0]) {
+    var rd = new FileReader();
+    rd.onload = function () {
+      var im = new Image();
+      im.onload = function () {
+        var k = Math.min(1, 640 / im.width), cv = document.createElement('canvas'); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
+        cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); MD.bloques[MSEL].src = cv.toDataURL('image/jpeg', 0.8); mRender();
+      };
+      im.onerror = function () { toast('No se pudo leer esa imagen'); };
+      im.src = rd.result;
+    };
+    rd.readAsDataURL(t.files[0]);
+  }
+});
 function onAct(e) {
   var b = e.target.closest('[data-a]');
   if (b && actions[b.dataset.a]) actions[b.dataset.a](b, e);
@@ -1654,7 +1857,7 @@ app.addEventListener('submit', function (e) {
     S.config = { negocio: $('#a-neg').value.trim(),
       meses: meses, pin: $('#a-pin').value.trim(), aviso: $('#a-av').value.trim() || DEF.config.aviso,
       plantillas: { inactivos: $('#t-ina').value.trim() || DEF.config.plantillas.inactivos, cumple: $('#t-cum').value.trim() || DEF.config.plantillas.cumple, cerca: $('#t-cer').value.trim() || DEF.config.plantillas.cerca } };
-    ['acento', 'fondo', 'fuente', 'sello', 'logo', 'logoTam', 'logoNombre', 'fondoImg', 'fondoVelo', 'tarjeta', 'banda', 'selloImg', 'niveles', 'pasos', 'pasosOculto', 'portal', 'meta', 'premio', 'modo', 'minimo', 'pts', 'ref', 'equipo', 'control', 'respaldo'].forEach(function (k) { S.config[k] = keep[k]; });
+    ['acento', 'fondo', 'fuente', 'sello', 'logo', 'logoTam', 'logoNombre', 'fondoImg', 'fondoVelo', 'tarjeta', 'banda', 'selloImg', 'mensajes', 'niveles', 'pasos', 'pasosOculto', 'portal', 'meta', 'premio', 'modo', 'minimo', 'pts', 'ref', 'equipo', 'control', 'respaldo'].forEach(function (k) { S.config[k] = keep[k]; });
     save(); applyTheme(); toast('Ajustes guardados'); vPanel();
   }
 });
