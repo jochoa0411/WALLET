@@ -186,7 +186,7 @@ document.addEventListener('DOMContentLoaded', function () {
 var KEY = 'lealtad.v1';
 var DEF = {
   config: {
-    negocio: 'Nail Studio', acento: '#A8475F', fondo: '#FBF1EE', fuente: 'serif', sello: 'corazon', logo: '', logoTam: 'm', logoNombre: true, fondoImg: '', fondoVelo: 55, tarjeta: '', banda: '', selloImg: '', mensajes: [], emisiones: [], reglas: [], meta: 5, premio: 'Un diseño de uñas gratis', meses: 12, pin: '1234',
+    negocio: 'Nail Studio', acento: '#A8475F', fondo: '#FBF1EE', fuente: 'serif', sello: 'corazon', logo: '', logoTam: 'm', logoNombre: true, fondoImg: '', fondoVelo: 55, tarjeta: '', banda: '', selloImg: '', mensajes: [], emisiones: [], reglas: [], autos: {}, bandeja: [], meta: 5, premio: 'Un diseño de uñas gratis', meses: 12, pin: '1234',
     aviso: 'Acepto el aviso de privacidad y que se use mi información para mi programa de recompensas y promociones.',
     niveles: { activo: true, metrica: 'visitas', lista: [
       { n: 'Inicial', desde: 0, b: '', mult: 1 }, { n: 'Bronce', desde: 5, b: '', mult: 1 },
@@ -1175,6 +1175,7 @@ function tablaClientes(q) {
   return rows || '<tr><td colspan="6" class="muted">Sin resultados.</td></tr>';
 }
 function vPanel(tabActual) {
+  try { corrEmisiones(); corrAutos(); } catch (er) { }
   var cfg = S.config, n = new Date(), mes = n.getMonth() + 1, hace30 = new Date(n.getTime() - 30 * 864e5);
   var comprasMes = 0, canjes = 0;
   S.clientes.forEach(function (c) {
@@ -1672,13 +1673,18 @@ function mHtml() {
       }).join('') + '</div></div>' : '<p class="muted small">Aún no hay mensajes guardados.</p>');
   }
   var nom = ['Contenido', 'Información', 'Destinatarios', 'Revisar y enviar'];
-  return '<div class="stack"><div class="row" style="justify-content:space-between;align-items:center"><button type="button" class="btn small sec" data-a="msalir">← Mis mensajes</button><div class="row">' +
+  return '<div class="stack"><div class="row" style="justify-content:space-between;align-items:center"><button type="button" class="btn small sec" data-a="msalir">← ' + (MD.auto ? 'Automatizaciones' : 'Mis mensajes') + '</button><div class="row">' +
     (MD.paso > 1 ? '<button type="button" class="btn small sec" data-a="mpaso" data-d="-1">Anterior</button>' : '') + (MD.paso < 4 ? '<button type="button" class="btn small" data-a="mpaso" data-d="1">Siguiente</button>' : '') + '</div></div>' +
     '<div class="msteps">' + nom.map(function (n, i) { return '<b class="' + (i + 1 === MD.paso ? 'on' : i + 1 < MD.paso ? 'ok' : '') + '"><i>' + (i + 1 < MD.paso ? '✓' : i + 1) + '</i>' + n + '</b>'; }).join('') + '</div>' + mPaso() + '</div>';
 }
-function pMensajes() { return '<div id="msgApp">' + mHtml() + '</div>'; }
-function mRender() { var e = $('#msgApp'); if (e) e.innerHTML = mHtml(); }
+var MSEC = 'msg';
+function pMensajes() {
+  var pend = (S.config.bandeja || []).filter(function (x) { return x.estado === 'pendiente'; }).length;
+  return '<div class="tabs">' + [['msg', 'Mensajes'], ['auto', 'Automatizaciones'], ['band', 'Bandeja' + (pend ? ' (' + pend + ')' : '')]].map(function (t) { return '<button type="button" class="tab' + (MSEC === t[0] ? ' on' : '') + '" data-a="msec" data-s="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div><div id="msgApp">' + (MSEC === 'auto' && !MD ? auHtml() : MSEC === 'band' && !MD ? baHtml() : mHtml()) + '</div>';
+}
+function mRender() { var e = $('#msgApp'); if (e) e.innerHTML = MD ? mHtml() : MSEC === 'auto' ? auHtml() : MSEC === 'band' ? baHtml() : mHtml(); }
 function mGuardar(quiet) {
+  if (MD.auto) { var a = autoCfg(MD.auto); S.config.autos = S.config.autos || {}; S.config.autos[MD.auto] = { activa: a.activa, asunto: MD.asunto, bloques: JSON.parse(JSON.stringify(MD.bloques)) }; save(); if (!quiet) toast('Automatización guardada'); return; }
   var l = (S.config.mensajes || []).slice(), i = l.findIndex(function (m) { return m.id === MD.id; }), cp = JSON.parse(JSON.stringify(MD)); delete cp.paso;
   if (i >= 0) l[i] = cp; else l.unshift(cp);
   S.config.mensajes = l; save(); if (!quiet) toast('Mensaje guardado');
@@ -1687,7 +1693,7 @@ Object.assign(actions, {
   mnuevo: function (b) { mNuevo(b.dataset.k); mRender(); window.scrollTo(0, 0); },
   mabrir: function (b) { var m = (S.config.mensajes || []).filter(function (x) { return x.id === b.dataset.id; })[0]; if (!m) return; MD = Object.assign({ enviado: [], estilo: { logo: true } }, JSON.parse(JSON.stringify(m)), { paso: 1 }); MSEL = 0; mRender(); window.scrollTo(0, 0); },
   mborrar: function (b) { if (!confirm('¿Eliminar este mensaje?')) return; S.config.mensajes = (S.config.mensajes || []).filter(function (x) { return x.id !== b.dataset.id; }); save(); mRender(); },
-  msalir: function () { mGuardar(true); MD = null; mRender(); },
+  msalir: function () { mGuardar(true); MD = null; MSEC === 'auto' ? vPanel('mensajes') : mRender(); },
   mpaso: function (b) { MD.paso = Math.max(1, Math.min(4, MD.paso + Number(b.dataset.d))); mGuardar(true); mRender(); window.scrollTo(0, 0); },
   mview: function (b) { MVIEW = b.dataset.v; mRender(); },
   msel: function (b) { MSEL = Number(b.dataset.i); mRender(); var e = $('#mcampos'); if (e && e.scrollIntoView) e.scrollIntoView({ block: 'center', behavior: 'smooth' }); },
@@ -1981,6 +1987,73 @@ Object.assign(actions, {
   emdel: function (b) { if (!confirm('¿Eliminar esta emisión? Lo ya entregado se conserva.')) return; S.config.emisiones = (S.config.emisiones || []).filter(function (x) { return x.id !== b.dataset.id; }); save(); rwRender(); },
   rwsec: function (b) { RW.sec = b.dataset.s; rwRender(); }
 });
+
+/* ---------- Automatizaciones ---------- */
+var AUTOS = {
+  bienvenida: { n: 'Bienvenida', d: 'Cuando un cliente se registra', promo: false, b: [{ t: 'titulo', x: '¡Bienvenida, {nombre}!' }, { t: 'texto', x: 'Ya eres parte de {negocio}. Tu tarjeta digital está lista: muéstrala en caja en cada visita.' }, { t: 'qr' }, { t: 'boton', x: 'Ver mi tarjeta', u: '' }] },
+  cumple: { n: 'Cumpleaños', d: 'El día del cumpleaños', promo: true, b: [{ t: 'titulo', x: '¡Feliz cumpleaños, {nombre}!' }, { t: 'texto', x: 'En {negocio} queremos celebrarte. Pasa esta semana y te tenemos un detalle.' }, { t: 'tarjeta' }, { t: 'boton', x: 'Ver mi tarjeta', u: '' }] },
+  cerca: { n: 'Estás cerca del premio', d: 'Cuando al cliente le falta poco para un premio', promo: true, b: [{ t: 'titulo', x: '¡Casi lo logras, {nombre}!' }, { t: 'texto', x: 'Te faltan {faltan} {unidad} para {premio}. Te esperamos en {negocio}.' }, { t: 'tarjeta' }] },
+  premio: { n: 'Premio desbloqueado', d: 'Cuando el cliente ya puede canjear un premio', promo: false, b: [{ t: 'titulo', x: '¡Ganaste un premio, {nombre}!' }, { t: 'texto', x: 'Ya puedes canjear {premio} en {negocio}. Muestra tu código en caja.' }, { t: 'qr' }, { t: 'boton', x: 'Ver mi tarjeta', u: '' }] },
+  canje: { n: 'Premio canjeado', d: 'Después de cada canje', promo: false, b: [{ t: 'titulo', x: 'Canje registrado' }, { t: 'texto', x: 'Gracias, {nombre}. Tu canje quedó registrado. Sigue sumando en {negocio}.' }, { t: 'tarjeta' }] },
+  nivel: { n: 'Subió de nivel', d: 'Cuando el cliente alcanza un nivel nuevo', promo: false, b: [{ t: 'titulo', x: '¡Subiste de nivel, {nombre}!' }, { t: 'texto', x: 'Ahora eres {nivel} en {negocio}. Revisa tus beneficios en tu tarjeta.' }, { t: 'boton', x: 'Ver mis beneficios', u: '' }] },
+  inactivo: { n: 'Te extrañamos', d: 'Cuando pasan 30 días sin comprar', promo: true, b: [{ t: 'titulo', x: '{nombre}, te extrañamos' }, { t: 'texto', x: 'Hace tiempo que no te vemos por {negocio}. Pasa esta semana y sigue sumando: llevas {avance}.' }, { t: 'tarjeta' }, { t: 'boton', x: 'Ver mi tarjeta', u: '' }] }
+};
+function autoCfg(k) { var u = (S.config.autos || {})[k] || {}, T = AUTOS[k]; return { activa: !!u.activa, asunto: u.asunto || T.n + ' · ' + S.config.negocio, bloques: u.bloques || JSON.parse(JSON.stringify(T.b)) }; }
+function autoTexto(k, c) { var old = MD; MD = { bloques: autoCfg(k).bloques, canal: 'wa' }; var t = mPlano(c, true); MD = old; return t; }
+function corrAutos() {
+  var U = S.config.autos || {}, act = Object.keys(AUTOS).filter(function (k) { return (U[k] || {}).activa; });
+  if (!act.length) return;
+  var B = S.config.bandeja || [], ch = false, hoy = new Date(), anio = hoy.getFullYear(), t = hoy.getTime(), L = listasDe(S.clientes.filter(function (c) { return !c.bloqueada; }));
+  function poner(k, c, marca_) {
+    c.au = c.au || {}; c.au[k] = marca_; ch = true;
+    if (AUTOS[k].promo && c.marketing === false) return;
+    B.unshift({ id: rwId(), k: k, cid: c.id, f: now(), estado: 'pendiente' });
+  }
+  S.clientes.forEach(function (c) {
+    if (c.bloqueada) return; var au = c.au || {};
+    if (act.indexOf('bienvenida') >= 0 && !au.bienvenida && t - new Date(c.creado).getTime() < 3 * 864e5) poner('bienvenida', c, 1);
+    else if (act.indexOf('bienvenida') >= 0 && !au.bienvenida) { c.au = c.au || {}; c.au.bienvenida = 1; ch = true; }
+    if (act.indexOf('cumple') >= 0 && c.cumple && Number(c.cumple.slice(0, 2)) === hoy.getDate() && Number(c.cumple.slice(3, 5)) === hoy.getMonth() + 1 && au.cumple !== anio) poner('cumple', c, anio);
+    if (act.indexOf('premio') >= 0) {
+      var ok = esP() ? alcanzables(c).length > 0 : llenos(c) >= S.config.meta, ref = esP() ? c.canjes : c.canjes;
+      if (ok && au.premio !== 'c' + (c.canjes || 0)) poner('premio', c, 'c' + (c.canjes || 0));
+    }
+    if (act.indexOf('canje') >= 0) {
+      var nc = c.canjes || 0; if (au.canje == null) { c.au = c.au || {}; c.au.canje = nc; ch = true; } else if (nc > au.canje) poner('canje', c, nc);
+    }
+    if (act.indexOf('nivel') >= 0 && S.config.niveles.activo) {
+      var nv = (nivelDe(c).actual || {}).n || ''; if (au.nivel == null) { c.au = c.au || {}; c.au.nivel = nv; ch = true; } else if (nv && nv !== au.nivel) poner('nivel', c, nv);
+    }
+  });
+  if (act.indexOf('cerca') >= 0) L.cerca.forEach(function (c) { var au = c.au || {}, k = 'c' + (c.canjes || 0); if (au.cerca !== k) poner('cerca', c, k); });
+  if (act.indexOf('inactivo') >= 0) L.inactivos.forEach(function (c) { var au = c.au || {}; if (!au.inactivo || t - au.inactivo > 30 * 864e5) poner('inactivo', c, t); });
+  if (ch) { S.config.bandeja = B.slice(0, 300); save(); }
+}
+function auHtml() {
+  return '<p class="lead">Mensajes que se preparan solos cuando el cliente hace algo. Activa los que quieras y edita el texto.</p>' +
+    '<p class="muted small">Versión de prueba: se preparan al abrir el panel y quedan en la Bandeja, desde donde los mandas por WhatsApp con un toque.</p>' +
+    '<div class="card mt"><div class="list">' + Object.keys(AUTOS).map(function (k) {
+      var a = autoCfg(k);
+      return '<div style="gap:10px"><span style="flex:1"><b>' + AUTOS[k].n + '</b>' + (a.activa ? ' <span class="pill">activa</span>' : '') + '<span class="muted small" style="display:block">' + AUTOS[k].d + (AUTOS[k].promo ? ' · respeta a quien no quiere promociones' : '') + '</span></span><span class="row"><button type="button" class="btn small ' + (a.activa ? 'sec' : '') + '" data-a="autog" data-k="' + k + '">' + (a.activa ? 'Desactivar' : 'Activar') + '</button><button type="button" class="btn small sec" data-a="auedit" data-k="' + k + '">Editar</button></span></div>';
+    }).join('') + '</div></div>';
+}
+function baHtml() {
+  var B = S.config.bandeja || [], pend = B.filter(function (x) { return x.estado === 'pendiente'; });
+  return '<p class="lead">Mensajes automáticos listos para enviar.</p>' + (pend.length ? '<div class="row"><button type="button" class="btn small sec" data-a="bamarcar">Marcar todos como enviados</button></div>' : '') +
+    (pend.length ? '<div class="card mt"><div class="list">' + pend.slice(0, 60).map(function (x) {
+      var c = S.clientes.filter(function (y) { return y.id === x.cid; })[0]; if (!c) return '';
+      return '<div style="gap:10px"><span style="flex:1"><b>' + esc(c.nombre) + '</b><span class="muted small" style="display:block">' + AUTOS[x.k].n + ' · ' + fmt(x.f) + '</span></span><span class="row"><a class="btn small" target="_blank" rel="noopener" data-a="baenv" data-id="' + x.id + '" href="' + esc(wa(c, autoTexto(x.k, c))) + '">WhatsApp</a><button type="button" class="btn small sec" data-a="baok" data-id="' + x.id + '">Ya enviado</button><button type="button" class="btn small sec" data-a="badesc" data-id="' + x.id + '">Descartar</button></span></div>';
+    }).join('') + '</div></div>' : '<p class="muted small mt">No hay mensajes pendientes. Activa automatizaciones y aparecerán aquí cuando corresponda.</p>');
+}
+Object.assign(actions, {
+  msec: function (b) { MSEC = b.dataset.s; MD = null; vPanel('mensajes'); },
+  autog: function (b) { var k = b.dataset.k, a = autoCfg(k); S.config.autos = S.config.autos || {}; S.config.autos[k] = { activa: !a.activa, asunto: a.asunto, bloques: a.bloques }; save(); if (!a.activa) corrAutos(); mRender(); },
+  auedit: function (b) { var k = b.dataset.k, a = autoCfg(k); MD = { id: 'a_' + k, auto: k, n: AUTOS[k].n, canal: 'wa', aud: 'todos', asunto: a.asunto, bloques: JSON.parse(JSON.stringify(a.bloques)), estilo: { logo: true }, paso: 1, enviado: [] }; MSEL = 0; mRender(); window.scrollTo(0, 0); },
+  baok: function (b) { var x = (S.config.bandeja || []).filter(function (y) { return y.id === b.dataset.id; })[0]; if (x) { x.estado = 'enviado'; save(); vPanel('mensajes'); } },
+  baenv: function (b) { var x = (S.config.bandeja || []).filter(function (y) { return y.id === b.dataset.id; })[0]; if (x) { x.estado = 'enviado'; save(); setTimeout(function () { vPanel('mensajes'); }, 400); } },
+  badesc: function (b) { S.config.bandeja = (S.config.bandeja || []).filter(function (y) { return y.id !== b.dataset.id; }); save(); vPanel('mensajes'); },
+  bamarcar: function () { if (!confirm('¿Marcar todos como enviados?')) return; (S.config.bandeja || []).forEach(function (x) { x.estado = 'enviado'; }); save(); vPanel('mensajes'); }
+});
 function onAct(e) {
   var b = e.target.closest('[data-a]');
   if (b && actions[b.dataset.a]) actions[b.dataset.a](b, e);
@@ -2165,7 +2238,7 @@ app.addEventListener('submit', function (e) {
     S.config = { negocio: $('#a-neg').value.trim(),
       meses: meses, pin: $('#a-pin').value.trim(), aviso: $('#a-av').value.trim() || DEF.config.aviso,
       plantillas: { inactivos: $('#t-ina').value.trim() || DEF.config.plantillas.inactivos, cumple: $('#t-cum').value.trim() || DEF.config.plantillas.cumple, cerca: $('#t-cer').value.trim() || DEF.config.plantillas.cerca } };
-    ['acento', 'fondo', 'fuente', 'sello', 'logo', 'logoTam', 'logoNombre', 'fondoImg', 'fondoVelo', 'tarjeta', 'banda', 'selloImg', 'mensajes', 'emisiones', 'reglas', 'niveles', 'pasos', 'pasosOculto', 'portal', 'meta', 'premio', 'modo', 'minimo', 'pts', 'ref', 'equipo', 'control', 'respaldo'].forEach(function (k) { S.config[k] = keep[k]; });
+    ['acento', 'fondo', 'fuente', 'sello', 'logo', 'logoTam', 'logoNombre', 'fondoImg', 'fondoVelo', 'tarjeta', 'banda', 'selloImg', 'mensajes', 'emisiones', 'reglas', 'autos', 'bandeja', 'niveles', 'pasos', 'pasosOculto', 'portal', 'meta', 'premio', 'modo', 'minimo', 'pts', 'ref', 'equipo', 'control', 'respaldo'].forEach(function (k) { S.config[k] = keep[k]; });
     save(); applyTheme(); toast('Ajustes guardados'); vPanel();
   }
 });
