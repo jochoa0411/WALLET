@@ -152,6 +152,13 @@ input[type=date]{-webkit-appearance:none;appearance:none;min-height:48px;text-al
 .tagrow{display:flex;gap:6px;flex-wrap:wrap}.tagrow button{border:0;background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent);border-radius:8px;padding:6px 10px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
 
 .kpi small{display:block;margin-top:6px;font-size:12px;line-height:1.35}
+.nvcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.nvc{display:flex;flex-direction:column;gap:6px;padding:12px;border-radius:12px;background:var(--card,#fff);border:1px solid var(--line)}
+.list>div.st{flex-wrap:wrap;gap:8px 10px}
+.list>div.st>span:first-child{flex:1 1 100%!important}
+.list>div.st>span.row{flex:0 0 auto}
+.lnk{background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer;text-align:left;min-height:0}
+.lnk:hover b,.lnk:hover{color:var(--accent);text-decoration:underline}
 .tpls{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:8px}
 .tpl{display:flex;flex-direction:column;align-items:stretch;gap:6px;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:14px;padding:6px;font:inherit;font-size:12px;cursor:pointer;text-align:center}
 .tpl-p{height:70px;border-radius:9px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;gap:5px}
@@ -186,7 +193,7 @@ document.addEventListener('DOMContentLoaded', function () {
 var KEY = 'lealtad.v1';
 var DEF = {
   config: {
-    negocio: 'Nail Studio', acento: '#A8475F', fondo: '#FBF1EE', fuente: 'serif', sello: 'corazon', logo: '', logoTam: 'm', logoNombre: true, fondoImg: '', fondoVelo: 55, tarjeta: '', banda: '', selloImg: '', mensajes: [], emisiones: [], reglas: [], autos: {}, bandeja: [], meta: 5, premio: 'Un diseño de uñas gratis', meses: 12, pin: '1234',
+    negocio: 'Nail Studio', acento: '#A8475F', fondo: '#FBF1EE', fuente: 'serif', sello: 'corazon', logo: '', logoTam: 'm', logoNombre: true, fondoImg: '', fondoVelo: 55, tarjeta: '', banda: '', selloImg: '', mensajes: [], emisiones: [], reglas: [], autos: {}, bandeja: [], listasG: [], meta: 5, premio: 'Un diseño de uñas gratis', meses: 12, pin: '1234',
     aviso: 'Acepto el aviso de privacidad y que se use mi información para mi programa de recompensas y promociones.',
     niveles: { activo: true, metrica: 'visitas', lista: [
       { n: 'Inicial', desde: 0, b: '', mult: 1 }, { n: 'Bronce', desde: 5, b: '', mult: 1 },
@@ -1165,9 +1172,9 @@ function segmento(titulo, nota, lista, tpl) {
 function tablaClientes(q) {
   q = String(q || '').toLowerCase();
   var rows = S.clientes.filter(function (c) {
-    return !q || c.nombre.toLowerCase().indexOf(q) >= 0 || digits(c.telefono).indexOf(digits(q) || '#') >= 0 || c.id.toLowerCase().indexOf(q) >= 0;
+    return cliPasa(c) && (!q || c.nombre.toLowerCase().indexOf(q) >= 0 || digits(c.telefono).indexOf(digits(q) || '#') >= 0 || c.id.toLowerCase().indexOf(q) >= 0);
   }).sort(function (a, b) { return new Date(actividad(b)) - new Date(actividad(a)); }).map(function (c) {
-    return '<tr><td><b>' + esc(c.nombre) + '</b>' + (S.config.niveles.activo && nivelDe(c).actual ? ' <span class="pill" style="color:' + nivelColor(nivelDe(c).actual) + '">' + esc(nivelDe(c).actual.n) + '</span>' : '') + '<small>' + esc(c.telefono) + ' · ' + esc(c.id) + '</small></td>' +
+    return '<tr><td><button type="button" class="lnk" data-a="cfich" data-id="' + esc(c.id) + '"><b>' + esc(c.nombre) + '</b></button>' + (c.tags || []).map(function (t) { return ' <span class="pill">' + esc(t) + '</span>'; }).join('') + (S.config.niveles.activo && nivelDe(c).actual ? ' <span class="pill" style="color:' + nivelColor(nivelDe(c).actual) + '">' + esc(nivelDe(c).actual.n) + '</span>' : '') + '<small>' + esc(c.telefono) + ' · ' + esc(c.id) + '</small></td>' +
       '<td>' + (esP() ? pts(c) + ' pts' : llenos(c) + '/' + S.config.meta) + (!esP() && prem(c) > 1 ? ' <span class="pill acc">+' + (prem(c) - 1) + '</span>' : '') + '</td><td>' + fmt(ultima(c)) + '</td><td>' + c.canjes + '</td>' +
       '<td>' + (c.bloqueada ? '<span class="pill err">Bloqueada</span>' : (esP() ? alcanzables(c).length > 0 : prem(c) > 0) ? '<span class="pill ok">' + (esP() ? 'Puede canjear' : prem(c) > 1 ? prem(c) + ' premios' : 'Premio') + '</span>' : '<span class="pill">Activa</span>') + '</td>' +
       '<td><button class="btn small sec" data-a="abrir" data-id="' + esc(c.id) + '">Abrir en caja</button></td></tr>';
@@ -1209,8 +1216,7 @@ function vPanel(tabActual) {
     '<div class="field"><label for="p-aud">Para</label><select id="p-aud"><option value="todos">Todos los clientes</option><option value="inactivos">Sin comprar hace 30 días</option><option value="cumples">Cumpleaños este mes</option><option value="cerca">Cerca del premio</option></select></div>' +
     '<div class="field"><label for="p-txt">Mensaje</label><textarea id="p-txt" placeholder="Ej. Hola {nombre}, este fin de semana tenemos 2x1 en esmaltado en {negocio}."></textarea></div>' +
     '<div class="err-t" id="promoErr" role="alert"></div><button class="btn">Generar lista de envío</button><div id="promoOut"></div></form>';
-  var pClientes =     '<h2 class="mt" id="s-clientes">Clientes</h2><div class="card stack"><input id="bq" placeholder="Buscar por nombre, teléfono o código" aria-label="Buscar cliente">' +
-    '<div class="scroll"><table class="tbl"><thead><tr><th>Cliente</th><th>Avance</th><th>Última compra</th><th>Canjes</th><th>Estado</th><th></th></tr></thead><tbody id="tb">' + tablaClientes('') + '</tbody></table></div></div>';
+  var pClientes = '<div id="cliApp">' + cliHtml() + '</div>';
   var pPrograma = modoCard +     '<h2 class="mt" id="s-programa">Programa de recompensas</h2><form data-f="programa" class="card stack" novalidate>' +
     '<div id="pg-s" class="stack"' + (esP() ? ' hidden' : '') + '><p class="muted small">Cada compra suma un sello. Al llenar la tarjeta se gana el premio.</p>' +
     '<div class="row"><div class="field"><label for="pg-meta">Compras para el premio</label><input id="pg-meta" type="number" min="2" max="12" value="' + cfg.meta + '"></div>' +
@@ -1228,7 +1234,7 @@ function vPanel(tabActual) {
     '<div class="row"><div class="field"><label for="nv-act">Niveles</label><select id="nv-act"><option value="si"' + (cfg.niveles.activo ? ' selected' : '') + '>Activados</option><option value="no"' + (!cfg.niveles.activo ? ' selected' : '') + '>Desactivados</option></select></div>' +
     '<div class="field"><label for="nv-met">Se miden por</label><select id="nv-met"><option value="visitas"' + (cfg.niveles.metrica === 'visitas' ? ' selected' : '') + '>Visitas o compras</option><option value="gasto"' + (cfg.niveles.metrica === 'gasto' ? ' selected' : '') + '>Gasto total (Q)</option><option value="puntos"' + (cfg.niveles.metrica === 'puntos' ? ' selected' : '') + '>Puntos ganados en total</option></select></div></div>' +
     '<div class="field"><label for="nv-anual">Reinicio</label><select id="nv-anual"><option value="no"' + (!cfg.niveles.anual ? ' selected' : '') + '>Nunca: se acumula de por vida</option><option value="si"' + (cfg.niveles.anual ? ' selected' : '') + '>Cada año (1 de enero)</option></select></div>' +
-    '<div class="field"><label for="nv-lista">Niveles (uno por línea: Nombre | desde | beneficio | multiplicador de puntos)</label><textarea id="nv-lista" style="min-height:130px" placeholder="Oro | 30 | Regalo de cumpleaños | 1.5">' + esc(nivelesLista().map(function (x) { return [x.n, x.desde, x.b || '', x.mult || 1].join(' | '); }).join('\n')) + '</textarea>' +
+    '<div class="nvcards">' + nivelesLista().map(function (x) { var col = nivelColor(x); return '<div class="nvc" style="border-top:4px solid ' + col + '"><b style="color:' + col + '">' + esc(x.n) + '</b><span class="small muted">Desde ' + unidadNivel(x.desde) + '</span><span class="small">' + (x.b ? esc(x.b) : '<i class="muted">Sin beneficio</i>') + '</span>' + (esP() && x.mult > 1 ? '<span class="pill">Puntos x' + x.mult + '</span>' : '') + '</div>'; }).join('') + '</div>' + '<div class="field"><label for="nv-lista">Niveles (uno por línea: Nombre | desde | beneficio | multiplicador de puntos)</label><textarea id="nv-lista" style="min-height:130px" placeholder="Oro | 30 | Regalo de cumpleaños | 1.5">' + esc(nivelesLista().map(function (x) { return [x.n, x.desde, x.b || '', x.mult || 1].join(' | '); }).join('\n')) + '</textarea>' +
     '<span class="muted small">"Desde" es la cantidad mínima en la medida elegida. El beneficio y el multiplicador son opcionales; el multiplicador solo aplica en modalidad de puntos (1 = normal, 1.5 = 50% más puntos). El primer nivel debe empezar en 0.</span></div>' +
     '<div class="err-t" id="nvErr" role="alert"></div><button class="btn">Guardar niveles</button></form>' +
     '<h2 class="mt" id="s-ref">Invitar amigos y bonos</h2><form data-f="referidos" class="card stack" novalidate>' +
@@ -1770,6 +1776,38 @@ function barras(arr, campo, etiqueta) {
   });
   return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="' + etiqueta + '">' + '<line x1="0" y1="' + (H - 22) + '" x2="' + W + '" y2="' + (H - 22) + '" stroke="var(--line)"/>' + out + '</svg>';
 }
+
+function anExtra(d) {
+  var hasta = new Date(), desde = new Date(hasta.getTime() - d * 864e5), ant = new Date(desde.getTime() - d * 864e5), X = { ventas: 0, ventasAnt: 0, compras: 0, comprasAnt: 0, nuevos: 0, nuevosAnt: 0, red: 0, redAnt: 0, ref: 0, refAnt: 0, em: 0, men: 0, vd: {}, nd: {} };
+  S.clientes.forEach(function (c) {
+    var fc = new Date(c.creado);
+    if (fc >= desde) { X.nuevos++; X.nd[String(c.creado).slice(0, 10)] = (X.nd[String(c.creado).slice(0, 10)] || 0) + 1; } else if (fc >= ant) X.nuevosAnt++;
+    c.historial.forEach(function (h) {
+      var f = new Date(h.f), k = String(h.f).slice(0, 10);
+      if (h.t === 'compra') { if (f >= desde) { X.ventas += h.monto || 0; X.compras++; X.vd[k] = (X.vd[k] || 0) + (h.monto || 0); } else if (f >= ant) { X.ventasAnt += h.monto || 0; X.comprasAnt++; } }
+      else if (h.t === 'canje') { if (f >= desde) X.red++; else if (f >= ant) X.redAnt++; }
+      else if (h.eid && h.t === 'ajuste' && f >= desde) X.em++;
+      if (h.t === 'ajuste' && /Bono por referir/.test(h.nota || '')) { if (f >= desde) X.ref++; else if (f >= ant) X.refAnt++; }
+    });
+  });
+  (S.config.bandeja || []).forEach(function (x) { if (x.estado === 'enviado' && new Date(x.f) >= desde) X.men++; });
+  (S.config.mensajes || []).forEach(function (m) { (m.enviado || []).forEach(function (f) { if (new Date(f) >= desde) X.men++; }); });
+  X.dias = []; for (var i = d - 1; i >= 0; i--) { var dd = new Date(hasta.getTime() - i * 864e5), k2 = dd.toISOString().slice(0, 10); X.dias.push({ l: dd.getDate() + '/' + (dd.getMonth() + 1), ventas: Math.round(X.vd[k2] || 0), nuevos: X.nd[k2] || 0 }); }
+  return X;
+}
+function linea(arr, campo, etiqueta) {
+  var W = 600, H = 150, n = arr.length, mx = Math.max(1, Math.max.apply(null, arr.map(function (x) { return x[campo]; }))), px = function (i) { return n > 1 ? 14 + i * (W - 28) / (n - 1) : W / 2; }, py = function (v) { return H - 24 - (v / mx) * (H - 44); };
+  var pts_ = arr.map(function (x, i) { return px(i).toFixed(1) + ',' + py(x[campo]).toFixed(1); }).join(' '), out = '';
+  arr.forEach(function (x, i) { if (n <= 14 || i % Math.ceil(n / 7) === 0) out += '<text x="' + px(i).toFixed(1) + '" y="' + (H - 6) + '" font-size="10" text-anchor="middle" fill="var(--muted)">' + x.l + '</text>'; });
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="' + etiqueta + '"><line x1="0" y1="' + (H - 24) + '" x2="' + W + '" y2="' + (H - 24) + '" stroke="var(--line)"/><text x="4" y="12" font-size="10" fill="var(--muted)">' + (mx > 1 ? Math.round(mx) : '') + '</text><polyline points="' + px(0).toFixed(1) + ',' + (H - 24) + ' ' + pts_ + ' ' + px(n - 1).toFixed(1) + ',' + (H - 24) + '" fill="var(--accent)" opacity=".12"/><polyline points="' + pts_ + '" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>' + out + '</svg>';
+}
+function delta(a, b) { if (!a && !b) return 'Sin datos del período anterior'; if (!b) return 'Nuevo: antes no había'; var p = Math.round((a - b) / b * 100); return (p >= 0 ? '▲ +' : '▼ ') + p + '% vs período anterior'; }
+function anMas(d) {
+  var X = anExtra(d), k = function (v, t, x) { return '<div class="card kpi"><strong>' + v + '</strong><span>' + t + '</span>' + (x ? '<small class="muted">' + x + '</small>' : '') + '</div>'; };
+  return '<h2 class="mt">Crecimiento</h2><div class="kpis">' + k(fq(X.ventas), 'Ventas con tarjeta', delta(X.ventas, X.ventasAnt)) + k(X.compras, 'Compras registradas', delta(X.compras, X.comprasAnt)) + k(X.nuevos, 'Clientes nuevos', delta(X.nuevos, X.nuevosAnt)) + k(X.compras ? fq(X.ventas / X.compras) : fq(0), 'Ticket promedio', 'Por compra con tarjeta') + k(X.red, 'Premios canjeados', delta(X.red, X.redAnt)) + k(X.ref, 'Referidos convertidos', delta(X.ref, X.refAnt)) + k(X.em, 'Entregas por emisiones', 'Movimientos en el período') + k(X.men, 'Mensajes enviados', 'Bandeja y mensajes marcados') + '</div>' +
+    '<div class="card stack mt"><h2>Ventas por día</h2><p class="muted small">Quetzales registrados con tarjeta en los últimos ' + d + ' días</p>' + linea(X.dias, 'ventas', 'Ventas por día') + '</div>' +
+    '<div class="card stack mt"><h2>Clientes nuevos por día</h2>' + linea(X.dias, 'nuevos', 'Clientes nuevos por día') + '</div>';
+}
 function topLista(o) {
   var l = Object.keys(o).map(function (k) { return [k, o[k]]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 5);
   return l.length ? '<div class="list">' + l.map(function (x) { return '<div><span>' + esc(x[0]) + '</span><b>' + x[1] + '</b></div>'; }).join('') + '</div>' : '<p class="muted small">Aún no hay canjes en este período.</p>';
@@ -1788,7 +1826,7 @@ function anHtml() {
     k(fq(A.ventas), 'Ventas con tarjeta', A.compras + ' compras') + '</div>' +
     '<div class="card stack"><h2>Canjes por día</h2><p class="muted small">Premios canjeados en los últimos ' + d + ' días</p>' + barras(A.dias, 'c', 'Canjes por día') + '</div>' +
     '<div class="card stack mt"><h2>Compras por día</h2>' + barras(A.dias, 'v', 'Compras por día') + '</div>' +
-    '<div class="grid2 mt"><div class="card"><h2>Premios más canjeados</h2>' + topLista(A.top) + '</div><div class="card"><h2>Ubicaciones con más canjes</h2>' + topLista(A.loc) + '</div></div>';
+    '<div class="grid2 mt"><div class="card"><h2>Premios más canjeados</h2>' + topLista(A.top) + '</div><div class="card"><h2>Ubicaciones con más canjes</h2>' + topLista(A.loc) + '</div></div>' + anMas(d);
 }
 
 /* ---------- Recompensas ---------- */
@@ -1951,7 +1989,7 @@ function emHtml() {
     '<p class="muted small mt">Versión de prueba: las emisiones programadas y recurrentes se ejecutan cuando alguien abre la app. Con la nube se ejecutan solas a la hora indicada.</p>' +
     (l.length ? '<div class="card mt"><div class="list">' + l.map(function (e) {
       var est = { borrador: 'Borrador', activa: 'Activa', ejecutada: 'Ejecutada', pausada: 'Pausada' }[e.estado] || e.estado;
-      return '<div style="gap:10px"><span style="flex:1"><b>' + esc(e.n) + '</b><span class="muted small" style="display:block">' + EM_TIPO[e.tipo][0] + ' · ' + e.puntos + ' ' + emUnidad(e.puntos) + ' · ' + est + ' · ' + (e.ejec || []).length + (((e.ejec || []).length === 1) ? ' ejecución' : ' ejecuciones') + (e.ultima ? ' · última ' + fmt(e.ultima) : '') + '</span></span><span class="row">' +
+      return '<div class="st"><span style="flex:1"><b>' + esc(e.n) + '</b><span class="muted small" style="display:block">' + EM_TIPO[e.tipo][0] + ' · ' + e.puntos + ' ' + emUnidad(e.puntos) + ' · ' + est + ' · ' + (e.ejec || []).length + (((e.ejec || []).length === 1) ? ' ejecución' : ' ejecuciones') + (e.ultima ? ' · última ' + fmt(e.ultima) : '') + '</span></span><span class="row">' +
         (e.tipo === 'puntual' && e.estado === 'borrador' ? '<button type="button" class="btn small" data-a="emahora" data-id="' + e.id + '">Emitir ahora</button>' : '') +
         (e.tipo === 'recurrente' && e.estado !== 'ejecutada' ? '<button type="button" class="btn small sec" data-a="emtog" data-id="' + e.id + '">' + (e.estado === 'activa' ? 'Pausar' : 'Activar') + '</button>' : '') +
         '<button type="button" class="btn small sec" data-a="emdel" data-id="' + e.id + '">Eliminar</button></span></div>';
@@ -2034,7 +2072,7 @@ function auHtml() {
     '<p class="muted small">Versión de prueba: se preparan al abrir el panel y quedan en la Bandeja, desde donde los mandas por WhatsApp con un toque.</p>' +
     '<div class="card mt"><div class="list">' + Object.keys(AUTOS).map(function (k) {
       var a = autoCfg(k);
-      return '<div style="gap:10px"><span style="flex:1"><b>' + AUTOS[k].n + '</b>' + (a.activa ? ' <span class="pill">activa</span>' : '') + '<span class="muted small" style="display:block">' + AUTOS[k].d + (AUTOS[k].promo ? ' · respeta a quien no quiere promociones' : '') + '</span></span><span class="row"><button type="button" class="btn small ' + (a.activa ? 'sec' : '') + '" data-a="autog" data-k="' + k + '">' + (a.activa ? 'Desactivar' : 'Activar') + '</button><button type="button" class="btn small sec" data-a="auedit" data-k="' + k + '">Editar</button></span></div>';
+      return '<div class="st"><span style="flex:1"><b>' + AUTOS[k].n + '</b>' + (a.activa ? ' <span class="pill">activa</span>' : '') + '<span class="muted small" style="display:block">' + AUTOS[k].d + (AUTOS[k].promo ? ' · respeta a quien no quiere promociones' : '') + '</span></span><span class="row"><button type="button" class="btn small ' + (a.activa ? 'sec' : '') + '" data-a="autog" data-k="' + k + '">' + (a.activa ? 'Desactivar' : 'Activar') + '</button><button type="button" class="btn small sec" data-a="auedit" data-k="' + k + '">Editar</button></span></div>';
     }).join('') + '</div></div>';
 }
 function baHtml() {
@@ -2042,7 +2080,7 @@ function baHtml() {
   return '<p class="lead">Mensajes automáticos listos para enviar.</p>' + (pend.length ? '<div class="row"><button type="button" class="btn small sec" data-a="bamarcar">Marcar todos como enviados</button></div>' : '') +
     (pend.length ? '<div class="card mt"><div class="list">' + pend.slice(0, 60).map(function (x) {
       var c = S.clientes.filter(function (y) { return y.id === x.cid; })[0]; if (!c) return '';
-      return '<div style="gap:10px"><span style="flex:1"><b>' + esc(c.nombre) + '</b><span class="muted small" style="display:block">' + AUTOS[x.k].n + ' · ' + fmt(x.f) + '</span></span><span class="row"><a class="btn small" target="_blank" rel="noopener" data-a="baenv" data-id="' + x.id + '" href="' + esc(wa(c, autoTexto(x.k, c))) + '">WhatsApp</a><button type="button" class="btn small sec" data-a="baok" data-id="' + x.id + '">Ya enviado</button><button type="button" class="btn small sec" data-a="badesc" data-id="' + x.id + '">Descartar</button></span></div>';
+      return '<div class="st"><span style="flex:1"><b>' + esc(c.nombre) + '</b><span class="muted small" style="display:block">' + AUTOS[x.k].n + ' · ' + fmt(x.f) + '</span></span><span class="row"><a class="btn small" target="_blank" rel="noopener" data-a="baenv" data-id="' + x.id + '" href="' + esc(wa(c, autoTexto(x.k, c))) + '">WhatsApp</a><button type="button" class="btn small sec" data-a="baok" data-id="' + x.id + '">Ya enviado</button><button type="button" class="btn small sec" data-a="badesc" data-id="' + x.id + '">Descartar</button></span></div>';
     }).join('') + '</div></div>' : '<p class="muted small mt">No hay mensajes pendientes. Activa automatizaciones y aparecerán aquí cuando corresponda.</p>');
 }
 Object.assign(actions, {
@@ -2053,6 +2091,159 @@ Object.assign(actions, {
   baenv: function (b) { var x = (S.config.bandeja || []).filter(function (y) { return y.id === b.dataset.id; })[0]; if (x) { x.estado = 'enviado'; save(); setTimeout(function () { vPanel('mensajes'); }, 400); } },
   badesc: function (b) { S.config.bandeja = (S.config.bandeja || []).filter(function (y) { return y.id !== b.dataset.id; }); save(); vPanel('mensajes'); },
   bamarcar: function () { if (!confirm('¿Marcar todos como enviados?')) return; (S.config.bandeja || []).forEach(function (x) { x.estado = 'enviado'; }); save(); vPanel('mensajes'); }
+});
+
+/* ---------- CRM: clientes, listas, referidos, importar ---------- */
+var CL = { sec: 'lista', id: null, rt: 'res', tag: '', lista: '' };
+function tagsTodas() { var o = {}; S.clientes.forEach(function (c) { (c.tags || []).forEach(function (t) { o[t] = 1; }); }); return Object.keys(o).sort(); }
+function listaMatch(l, c) {
+  var f = l.f || {}, mes = new Date().getMonth() + 1, hace30 = new Date(Date.now() - 30 * 864e5);
+  if (c.bloqueada) return false;
+  if (f.estado === 'inactivos' && !(new Date(actividad(c)) < hace30)) return false;
+  if (f.estado === 'cumples' && !(c.cumple && Number(c.cumple.slice(3, 5)) === mes)) return false;
+  if (f.estado === 'cerca' && listasDe([c]).cerca.length === 0) return false;
+  if (f.estado === 'premio' && !(esP() ? alcanzables(c).length > 0 : prem(c) > 0)) return false;
+  if (f.tag && (c.tags || []).indexOf(f.tag) < 0) return false;
+  if (f.nivel && ((nivelDe(c).actual || {}).n || '') !== f.nivel) return false;
+  if (f.q) { var q = f.q.toLowerCase(); if (c.nombre.toLowerCase().indexOf(q) < 0 && digits(c.telefono).indexOf(digits(q) || '#') < 0) return false; }
+  return true;
+}
+function cliPasa(c) {
+  if (CL.tag && (c.tags || []).indexOf(CL.tag) < 0) return false;
+  if (CL.lista) { var l = (S.config.listasG || []).filter(function (x) { return x.id === CL.lista; })[0]; if (l && !listaMatch(l, c)) return false; }
+  return true;
+}
+var LST_E = { todos: 'Todos', inactivos: 'Sin comprar hace 30 días', cumples: 'Cumpleaños este mes', cerca: 'Cerca del premio', premio: 'Pueden canjear un premio' };
+function cliTabs() {
+  var nr = S.clientes.filter(function (c) { return c.refPor; }).length;
+  return '<div class="tabs">' + [['lista', 'Clientes'], ['listas', 'Listas'], ['ref', 'Referidos' + (nr ? ' (' + nr + ')' : '')], ['imp', 'Importar']].map(function (t) { return '<button type="button" class="tab' + (CL.sec === t[0] && !CL.id ? ' on' : '') + '" data-a="csec" data-s="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
+}
+function cliHtml() {
+  if (CL.id) { var c0 = byId(CL.id); if (c0) return fichaHtml(c0); CL.id = null; }
+  return cliTabs() + (CL.sec === 'listas' ? clListas() : CL.sec === 'ref' ? clRef() : CL.sec === 'imp' ? clImp() : clLista());
+}
+function cliRender() { var e = $('#cliApp'); if (e) e.innerHTML = cliHtml(); }
+function clLista() {
+  var tg = tagsTodas(), ls = S.config.listasG || [];
+  return '<h2 class="mt" id="s-clientes">Clientes</h2><div class="card stack"><div class="row"><input id="bq" placeholder="Buscar por nombre, teléfono o código" aria-label="Buscar cliente" style="flex:1 1 100%">' +
+    '<select id="cl-tag" aria-label="Etiqueta" style="flex:1 1 140px"><option value="">Todas las etiquetas</option>' + tg.map(function (t) { return '<option' + (CL.tag === t ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '</select>' +
+    '<select id="cl-lista" aria-label="Lista" style="flex:1 1 140px"><option value="">Todas las listas</option>' + ls.map(function (l) { return '<option value="' + esc(l.id) + '"' + (CL.lista === l.id ? ' selected' : '') + '>' + esc(l.n) + '</option>'; }).join('') + '</select></div>' +
+    '<div class="scroll"><table class="tbl"><thead><tr><th>Cliente</th><th>Avance</th><th>Última compra</th><th>Canjes</th><th>Estado</th><th></th></tr></thead><tbody id="tb">' + tablaClientes('') + '</tbody></table></div>' +
+    '<div class="row"><button type="button" class="btn small sec" data-a="cexport">Descargar CSV</button></div></div>';
+}
+function clListas() {
+  var ls = S.config.listasG || [], tg = tagsTodas(), nv = S.config.niveles.activo ? nivelesLista().map(function (x) { return x.n; }) : [];
+  return '<h2 class="mt">Listas guardadas</h2><p class="muted small">Grupos de clientes que se actualizan solos según las condiciones que elijas. Úsalos para ver quiénes son o como audiencia.</p>' +
+    (ls.length ? '<div class="card"><div class="list">' + ls.map(function (l) {
+      var n = S.clientes.filter(function (c) { return listaMatch(l, c); }).length, f = l.f || {};
+      return '<div class="st"><span style="flex:1"><b>' + esc(l.n) + '</b><span class="muted small" style="display:block">' + n + (n === 1 ? ' cliente' : ' clientes') + ' · ' + (LST_E[f.estado || 'todos']) + (f.tag ? ' · etiqueta ' + esc(f.tag) : '') + (f.nivel ? ' · nivel ' + esc(f.nivel) : '') + (f.q ? ' · contiene «' + esc(f.q) + '»' : '') + '</span></span><span class="row"><button type="button" class="btn small" data-a="lver" data-id="' + esc(l.id) + '">Ver</button><button type="button" class="btn small sec" data-a="ldel" data-id="' + esc(l.id) + '">Eliminar</button></span></div>';
+    }).join('') + '</div></div>' : '<p class="muted small">Aún no hay listas.</p>') +
+    '<form data-f="lista" class="card stack mt" novalidate><h2>Nueva lista</h2><div class="field"><label for="l-n">Nombre</label><input id="l-n" maxlength="40" placeholder="Ej. Clientas VIP"></div>' +
+    '<div class="row"><div class="field"><label for="l-e">Estado</label><select id="l-e">' + Object.keys(LST_E).map(function (k) { return '<option value="' + k + '">' + LST_E[k] + '</option>'; }).join('') + '</select></div>' +
+    '<div class="field"><label for="l-t">Etiqueta</label><select id="l-t"><option value="">Cualquiera</option>' + tg.map(function (t) { return '<option>' + esc(t) + '</option>'; }).join('') + '</select></div></div>' +
+    '<div class="row">' + (nv.length ? '<div class="field"><label for="l-v">Nivel</label><select id="l-v"><option value="">Cualquiera</option>' + nv.map(function (t) { return '<option>' + esc(t) + '</option>'; }).join('') + '</select></div>' : '') + '<div class="field"><label for="l-q">Nombre o teléfono contiene</label><input id="l-q" maxlength="30"></div></div>' +
+    '<div class="err-t" id="lErr" role="alert"></div><button class="btn">Guardar lista</button></form>';
+}
+function fichaHtml(c) {
+  var nv = S.config.niveles.activo ? nivelDe(c).actual : null, ref = c.refPor ? byId(c.refPor) : null, hist = c.historial.slice().reverse().slice(0, 30);
+  var invitados = S.clientes.filter(function (x) { return x.refPor === c.id; });
+  function fila(k, v) { return v ? '<div><span class="muted">' + k + '</span><b>' + esc(v) + '</b></div>' : ''; }
+  return '<div class="stack"><button type="button" class="btn small sec" data-a="cvolver" style="align-self:flex-start">← Clientes</button>' +
+    '<div class="card stack"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">' + esc(c.nombre) + '</h2><span>' + (nv ? '<span class="pill" style="color:' + nivelColor(nv) + '">' + esc(nv.n) + '</span> ' : '') + (c.bloqueada ? '<span class="pill err">Bloqueada</span>' : '') + '</span></div>' +
+    '<div class="list">' + fila('Teléfono', c.telefono) + fila('Correo', c.correo) + fila('Cumpleaños', c.cumple ? c.cumple.replace('-', '/') : '') + fila('Código', c.id) + fila('Cliente desde', fmt(c.creado)) + fila(esP() ? 'Puntos' : 'Sellos', esP() ? String(pts(c)) : llenos(c) + ' de ' + S.config.meta) + fila('Canjes', String(c.canjes || 0)) + fila('Promociones', c.marketing === false ? 'No quiere recibirlas' : 'Acepta recibirlas') + fila('Lo invitó', ref ? ref.nombre : '') + fila('Invitó a', invitados.length ? invitados.length + (invitados.length === 1 ? ' persona' : ' personas') : '') + '</div>' +
+    '<div class="row"><button type="button" class="btn small" data-a="abrir" data-id="' + esc(c.id) + '">Abrir en caja</button><a class="btn small sec" target="_blank" rel="noopener" href="' + esc(wa(c, 'Hola ' + c.nombre.split(' ')[0] + ', te escribimos de ' + S.config.negocio)) + '">WhatsApp</a><button type="button" class="btn small sec" data-a="cbloq" data-id="' + esc(c.id) + '">' + (c.bloqueada ? 'Desbloquear' : 'Bloquear') + '</button></div></div>' +
+    '<div class="card stack"><h2>Etiquetas</h2><div class="row" style="flex-wrap:wrap">' + ((c.tags || []).length ? c.tags.map(function (t) { return '<span class="pill">' + esc(t) + ' <button type="button" class="lnk" data-a="ctagdel" data-t="' + esc(t) + '" aria-label="Quitar ' + esc(t) + '">×</button></span>'; }).join('') : '<span class="muted small">Sin etiquetas</span>') + '</div>' +
+    '<div class="row"><input id="ct-in" maxlength="24" placeholder="Nueva etiqueta" list="ct-dl"><datalist id="ct-dl">' + tagsTodas().map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist><button type="button" class="btn small" data-a="ctagadd">Agregar</button></div></div>' +
+    '<div class="card stack"><h2>Nota interna</h2><textarea id="c-nota" rows="3" maxlength="400" placeholder="Solo tu equipo la ve">' + esc(c.nota || '') + '</textarea><button type="button" class="btn small" data-a="cnota">Guardar nota</button></div>' +
+    '<div class="card"><h2>Historial</h2>' + (hist.length ? '<div class="list">' + hist.map(function (h) { var tx = h.t === 'compra' ? 'Compra' + (h.monto ? ' ' + fq(h.monto) : '') + (h.puntos ? ' · +' + h.puntos + ' pts' : '') : h.t === 'canje' ? 'Canje: ' + (h.nota || 'premio') : (h.nota || 'Ajuste'); return '<div><span>' + esc(tx) + '</span><span class="muted small">' + fmt(h.f) + '</span></div>'; }).join('') + '</div>' : '<p class="muted small">Sin movimientos.</p>') + '</div></div>';
+}
+/* referidos */
+function refDatos() {
+  var inv = S.clientes.filter(function (c) { return c.refPor && byId(c.refPor); }), por = {};
+  inv.forEach(function (c) { var o = por[c.refPor] = por[c.refPor] || { r: byId(c.refPor), n: 0, ok: 0 }; o.n++; if (c.refPagado) o.ok++; });
+  var rank = Object.keys(por).map(function (k) { return por[k]; }).sort(function (a, b) { return b.ok - a.ok || b.n - a.n; });
+  var bono = S.config.ref[esP() ? 'puntos' : 'sellos'] || 0;
+  return { inv: inv, rank: rank, ok: inv.filter(function (c) { return c.refPagado; }).length, bono: bono };
+}
+function clRef() {
+  var D = refDatos(), R = S.config.ref, tabs = [['res', 'Ranking'], ['hist', 'Historial'], ['inc', 'Incentivos'], ['reg', 'Reglas']], u = esP() ? 'puntos' : 'sellos', h;
+  var nav = '<div class="tabs" style="margin-top:12px">' + tabs.map(function (t) { return '<button type="button" class="tab' + (CL.rt === t[0] ? ' on' : '') + '" data-a="rtab" data-t="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
+  var k = function (v, t, x) { return '<div class="card kpi"><strong>' + v + '</strong><span>' + t + '</span>' + (x ? '<small class="muted">' + x + '</small>' : '') + '</div>'; };
+  if (CL.rt === 'res') {
+    h = '<div class="kpis">' + k(D.inv.length, 'Personas invitadas', 'Se registraron con un enlace') + k(D.ok, 'Convertidas', 'Ya hicieron su primera compra') + k(D.inv.length ? pct(D.ok / D.inv.length) : '0%', 'Tasa de conversión') + k(D.ok * D.bono, u.charAt(0).toUpperCase() + u.slice(1) + ' entregados', 'En bonos por referir') + '</div>' +
+      '<div class="card mt"><h2>Quién más invita</h2>' + (D.rank.length ? '<div class="list">' + D.rank.slice(0, 15).map(function (o, i) { return '<div><span><b>' + (i + 1) + '.</b> <button type="button" class="lnk" data-a="cfich" data-id="' + esc(o.r.id) + '">' + esc(o.r.nombre) + '</button></span><span class="muted small">' + o.n + (o.n === 1 ? ' invitada' : ' invitadas') + ' · <b>' + o.ok + '</b> convertidas</span></div>'; }).join('') + '</div>' : '<p class="muted small">Todavía nadie invitó a nadie. Cada cliente tiene su enlace en su portal.</p>') + '</div>';
+  } else if (CL.rt === 'hist') {
+    h = '<div class="card mt"><h2>Historial de invitaciones</h2>' + (D.inv.length ? '<div class="list">' + D.inv.slice().sort(function (a, b) { return new Date(b.creado) - new Date(a.creado); }).slice(0, 60).map(function (c) { return '<div class="st"><span style="flex:1"><b>' + esc(c.nombre) + '</b><span class="muted small" style="display:block">Invitada por ' + esc(byId(c.refPor).nombre) + ' · ' + fmt(c.creado) + '</span></span>' + (c.refPagado ? '<span class="pill ok">Bono entregado</span>' : '<span class="pill">Esperando 1.ª compra</span>') + '</div>'; }).join('') + '</div>' : '<p class="muted small">Sin invitaciones todavía.</p>') + '</div>';
+  } else if (CL.rt === 'inc') {
+    h = '<form data-f="referidos" class="card stack mt" novalidate><h2>Incentivos</h2><p class="muted small">Cuánto gana quien invita.</p>' +
+      '<div class="row"><div class="field"><label for="rf-act">Invitaciones</label><select id="rf-act"><option value="si"' + (R.activo ? ' selected' : '') + '>Activadas</option><option value="no"' + (!R.activo ? ' selected' : '') + '>Desactivadas</option></select></div>' +
+      '<div class="field"><label for="rf-b">' + (esP() ? 'Puntos de bono' : 'Sellos de bono') + '</label><input id="rf-b" type="number" min="0" step="1" inputmode="numeric" value="' + (esP() ? R.puntos : R.sellos) + '"></div></div>' +
+      '<h3 style="margin:8px 0 0;font-size:16px">Bono por mención en Instagram</h3><div class="row"><div class="field"><label for="ig-act">Bono</label><select id="ig-act"><option value="no"' + (!R.ig ? ' selected' : '') + '>Desactivado</option><option value="si"' + (R.ig ? ' selected' : '') + '>Activado</option></select></div>' +
+      '<div class="field"><label for="ig-b">' + (esP() ? 'Puntos' : 'Sellos') + '</label><input id="ig-b" type="number" min="0" step="1" inputmode="numeric" value="' + (esP() ? R.igPuntos : R.igSellos) + '"></div><div class="field"><label for="ig-d">Una vez cada (días)</label><input id="ig-d" type="number" min="1" step="1" inputmode="numeric" value="' + R.igDias + '"></div></div><button class="btn">Guardar</button></form>';
+  } else {
+    h = '<div class="card stack mt"><h2>Reglas</h2><div class="list"><div><span>Estado</span><b>' + (R.activo ? 'Activadas' : 'Desactivadas') + '</b></div><div><span>Cuándo se entrega el bono</span><b>En la primera compra del invitado</b></div><div><span>Cuántas veces por invitado</span><b>Una sola</b></div><div><span>Autoinvitación</span><b>No se permite</b></div><div><span>Bono actual</span><b>' + D.bono + ' ' + u + '</b></div></div><p class="muted small">Estas reglas son fijas. El monto y si está activo se cambian en Incentivos.</p></div>';
+  }
+  return '<h2 class="mt" id="s-ref">Referidos</h2>' + nav + h;
+}
+/* importar */
+function csvParse(t) {
+  t = String(t || '').replace(/^﻿/, ''); var l1 = t.split(/\r?\n/)[0] || '', d = (l1.match(/;/g) || []).length > (l1.match(/,/g) || []).length ? ';' : (l1.indexOf('\t') >= 0 ? '\t' : ',');
+  var rows = [], row = [], cur = '', q = false;
+  for (var i = 0; i < t.length; i++) {
+    var ch = t[i];
+    if (q) { if (ch === '"') { if (t[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
+    else if (ch === '"') q = true; else if (ch === d) { row.push(cur); cur = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && t[i + 1] === '\n') i++; row.push(cur); cur = ''; if (row.some(function (x) { return x.trim(); })) rows.push(row); row = []; }
+    else cur += ch;
+  }
+  row.push(cur); if (row.some(function (x) { return x.trim(); })) rows.push(row);
+  return rows;
+}
+function csvFecha(v) {
+  v = String(v || '').trim(); if (!v) return '';
+  var m = v.match(/^(\d{1,2})[\/\-.](\d{1,2})(?:[\/\-.]\d{2,4})?$/); if (m && +m[1] >= 1 && +m[1] <= 31 && +m[2] >= 1 && +m[2] <= 12) return ('0' + m[1]).slice(-2) + '-' + ('0' + m[2]).slice(-2);
+  m = v.match(/^\d{4}-(\d{2})-(\d{2})$/); return m ? m[2] + '-' + m[1] : '';
+}
+function importar(texto) {
+  var R = csvParse(texto), res = { nuevos: 0, dup: 0, mal: 0 }; if (!R.length) return res;
+  var H = R[0].map(function (x) { return x.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }), tieneH = H.indexOf('nombre') >= 0 || H.indexOf('telefono') >= 0;
+  var ix = function (n, def) { var i = H.indexOf(n); return tieneH ? i : def; };
+  var iN = ix('nombre', 0), iT = ix('telefono', 1), iC = ix('correo', 2), iF = ix('cumple', 3), iE = ix('etiquetas', 4);
+  (tieneH ? R.slice(1) : R).forEach(function (r) {
+    var nom = (r[iN] || '').trim(), tel = (r[iT] || '').trim();
+    if (!nom || digits(tel).length < 8) { res.mal++; return; }
+    if (find(tel)) { res.dup++; return; }
+    var tags = iE >= 0 && r[iE] ? r[iE].split(/[|;,]/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 6) : [];
+    var c = { id: newId(), nombre: nom, telefono: tel, correo: iC >= 0 ? (r[iC] || '').trim() : '', cumple: iF >= 0 ? csvFecha(r[iF]) : '', consentimiento: { fecha: now(), texto: 'Importado por el negocio' }, creado: now(), bloqueada: false, compras: 0, canjes: 0, historial: [], marketing: false, tags: tags, origen: 'importado' };
+    S.clientes.push(c); res.nuevos++;
+  });
+  if (res.nuevos) save();
+  return res;
+}
+function clImp() {
+  return '<h2 class="mt">Importar clientes</h2><form data-f="importar" class="card stack" novalidate><p class="muted small">Pega una lista o sube un archivo CSV. Columnas: <b>nombre, telefono, correo, cumple, etiquetas</b> (solo nombre y teléfono son obligatorios; el cumpleaños va como día/mes). Los teléfonos que ya existen se omiten.</p>' +
+    '<p class="muted small">Los clientes importados quedan <b>sin permiso de promociones</b>: solo reciben mensajes de su tarjeta hasta que ellos lo acepten.</p>' +
+    '<div class="field"><label for="imp-f">Archivo CSV</label><input id="imp-f" type="file" accept=".csv,.txt,text/csv"></div><div class="field"><label for="imp-t">O pega aquí</label><textarea id="imp-t" rows="6" placeholder="nombre,telefono,correo,cumple,etiquetas&#10;Ana López,55551234,,15/03,VIP"></textarea></div>' +
+    '<div class="err-t" id="impErr" role="alert"></div><button class="btn">Importar</button></form><div id="impOut"></div>';
+}
+Object.assign(actions, {
+  csec: function (b) { CL.sec = b.dataset.s; CL.id = null; cliRender(); },
+  cfich: function (b) { CL.id = b.dataset.id; cliRender(); window.scrollTo(0, 0); },
+  cvolver: function () { CL.id = null; cliRender(); },
+  cexport: function () { exportCsv(); },
+  rtab: function (b) { CL.rt = b.dataset.t; cliRender(); },
+  lver: function (b) { CL.lista = b.dataset.id; CL.tag = ''; CL.sec = 'lista'; cliRender(); },
+  ldel: function (b) { if (!confirm('¿Eliminar esta lista? Los clientes no se borran.')) return; S.config.listasG = (S.config.listasG || []).filter(function (x) { return x.id !== b.dataset.id; }); if (CL.lista === b.dataset.id) CL.lista = ''; save(); cliRender(); },
+  cbloq: function (b) { var c = byId(b.dataset.id); if (!c) return; if (!c.bloqueada && !confirm('¿Bloquear esta tarjeta? No podrá sumar ni canjear.')) return; c.bloqueada = !c.bloqueada; save(); cliRender(); },
+  ctagadd: function () { var c = byId(CL.id), v = ($('#ct-in').value || '').trim(); if (!c || !v) return; c.tags = c.tags || []; if (c.tags.indexOf(v) < 0 && c.tags.length < 8) c.tags.push(v); save(); cliRender(); },
+  ctagdel: function (b) { var c = byId(CL.id); if (!c) return; c.tags = (c.tags || []).filter(function (t) { return t !== b.dataset.t; }); save(); cliRender(); },
+  cnota: function () { var c = byId(CL.id); if (!c) return; c.nota = $('#c-nota').value.trim(); save(); toast('Nota guardada'); }
+});
+app.addEventListener('change', function (e) {
+  var t = e.target;
+  if (t.id === 'cl-tag') { CL.tag = t.value; CL.lista = ''; cliRender(); }
+  else if (t.id === 'cl-lista') { CL.lista = t.value; CL.tag = ''; cliRender(); }
+  else if (t.id === 'imp-f' && t.files[0]) { var rd = new FileReader(); rd.onload = function () { $('#imp-t').value = String(rd.result || ''); }; rd.readAsText(t.files[0]); }
 });
 function onAct(e) {
   var b = e.target.closest('[data-a]');
@@ -2218,10 +2409,16 @@ app.addEventListener('submit', function (e) {
     S.config.ref.ig = $('#ig-act').value === 'si';
     S.config.ref[esP() ? 'igPuntos' : 'igSellos'] = Math.max(0, Math.floor(Number($('#ig-b').value) || 0));
     S.config.ref.igDias = Math.max(1, Math.floor(Number($('#ig-d').value) || 30));
-    save(); toast('Invitaciones guardadas');
+    save(); toast('Invitaciones guardadas'); if ($('#cliApp')) cliRender();
   } else if (k === 'portalbuscar') {
     var pc = find($('#ptel').value);
     if (pc) location.hash = '#/portal/' + pc.id; else $('#ptErr').textContent = 'No se encontró en este dispositivo';
+  } else if (k === 'lista') {
+    var ln = ($('#l-n').value || '').trim(); if (!ln) { $('#lErr').textContent = 'Escribe el nombre de la lista'; return; }
+    S.config.listasG = (S.config.listasG || []).concat([{ id: rwId(), n: ln, f: { estado: $('#l-e').value, tag: $('#l-t').value, nivel: $('#l-v') ? $('#l-v').value : '', q: ($('#l-q').value || '').trim() } }]); save(); cliRender(); toast('Lista guardada');
+  } else if (k === 'importar') {
+    var it = $('#imp-t').value; if (!it.trim()) { $('#impErr').textContent = 'Pega una lista o sube un archivo'; return; }
+    var ir = importar(it); $('#impErr').textContent = ''; $('#impOut').innerHTML = '<div class="card mt"><b>' + ir.nuevos + '</b> ' + (ir.nuevos === 1 ? 'cliente importado' : 'clientes importados') + ' · ' + ir.dup + ' ya existían · ' + ir.mal + ' sin nombre o teléfono válido.</div>'; if (ir.nuevos) { $('#imp-t').value = ''; toast('Importación lista'); }
   } else if (k === 'promo') {
     var txt = $('#p-txt').value.trim(), lst = listas()[$('#p-aud').value] || [];
     if (!txt) { $('#promoErr').textContent = 'Escribe el mensaje'; return; }
@@ -2238,7 +2435,7 @@ app.addEventListener('submit', function (e) {
     S.config = { negocio: $('#a-neg').value.trim(),
       meses: meses, pin: $('#a-pin').value.trim(), aviso: $('#a-av').value.trim() || DEF.config.aviso,
       plantillas: { inactivos: $('#t-ina').value.trim() || DEF.config.plantillas.inactivos, cumple: $('#t-cum').value.trim() || DEF.config.plantillas.cumple, cerca: $('#t-cer').value.trim() || DEF.config.plantillas.cerca } };
-    ['acento', 'fondo', 'fuente', 'sello', 'logo', 'logoTam', 'logoNombre', 'fondoImg', 'fondoVelo', 'tarjeta', 'banda', 'selloImg', 'mensajes', 'emisiones', 'reglas', 'autos', 'bandeja', 'niveles', 'pasos', 'pasosOculto', 'portal', 'meta', 'premio', 'modo', 'minimo', 'pts', 'ref', 'equipo', 'control', 'respaldo'].forEach(function (k) { S.config[k] = keep[k]; });
+    ['acento', 'fondo', 'fuente', 'sello', 'logo', 'logoTam', 'logoNombre', 'fondoImg', 'fondoVelo', 'tarjeta', 'banda', 'selloImg', 'mensajes', 'emisiones', 'reglas', 'autos', 'bandeja', 'listasG', 'niveles', 'pasos', 'pasosOculto', 'portal', 'meta', 'premio', 'modo', 'minimo', 'pts', 'ref', 'equipo', 'control', 'respaldo'].forEach(function (k) { S.config[k] = keep[k]; });
     save(); applyTheme(); toast('Ajustes guardados'); vPanel();
   }
 });
