@@ -215,6 +215,7 @@ var DEF = {
       { n: 'Plata', desde: 15, b: '', mult: 1 }, { n: 'Oro', desde: 30, b: '', mult: 1 }] },
     pasos: {}, pasosOculto: false,
     equipo: [],
+    sucursales: [],
     control: { cooldown: 0, tope: 0, canjeAdmin: false, bonoAdmin: true, dinamico: false },
     ref: { activo: true, puntos: 50, sellos: 1, ig: false, igPuntos: 30, igSellos: 1, igDias: 30 },
     modo: 'sellos', minimo: 0,
@@ -599,6 +600,148 @@ function qrSvg(text) {
   return '<svg viewBox="-2 -2 ' + (n + 4) + ' ' + (n + 4) + '" width="180" height="180" shape-rendering="crispEdges" role="img" aria-label="Código QR de la tarjeta"><rect x="-2" y="-2" width="' + (n + 4) + '" height="' + (n + 4) + '" fill="#fff"/><path d="' + d + '" fill="#1D1D1F"/></svg>';
 }
 
+/* ---------- QR de registro de la tienda ---------- */
+var QRS = { suc: '', camp: '' };
+function slugT(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40); }
+function sucList() {
+  var o = [], v = {};
+  (S.config.sucursales || []).concat(equipo().map(function (u) { return u.suc; })).forEach(function (x) {
+    x = String(x || '').trim(); if (x && !v[x.toLowerCase()]) { v[x.toLowerCase()] = 1; o.push(x); }
+  });
+  return o;
+}
+function sucNombre(sl) { return sucList().filter(function (x) { return slugT(x) === slugT(sl); })[0] || sl; }
+function urlBase() { return location.href.split('#')[0].split('?')[0]; }
+function urlRegistro(suc, camp) {
+  var q = [];
+  if (suc) q.push('s=' + encodeURIComponent(slugT(suc)));
+  if (camp) q.push('c=' + encodeURIComponent(slugT(camp)));
+  return urlBase() + '#/registro' + (q.length ? '?' + q.join('&') : '');
+}
+function guardaOrigen(hq) {
+  var a = new URLSearchParams(location.search), b = new URLSearchParams(hq || '');
+  ['s', 'c'].forEach(function (k) { var v = b.get(k) || a.get(k); if (v) sessionStorage.setItem(k === 's' ? 'orS' : 'orC', slugT(v)); });
+}
+function qrOk() {
+  if (typeof window.qrcode === 'function') return true;
+  toast('No cargó el generador de QR. Revisa la conexión'); return false;
+}
+function qrMods(text) { var q = window.qrcode(0, 'Q'); q.addData(text); q.make(); return q; }
+function qrPath(text) {
+  var q = qrMods(text), n = q.getModuleCount(), d = '';
+  for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) if (q.isDark(r, c)) d += 'M' + (c + 4) + ' ' + (r + 4) + 'h1v1h-1z';
+  return { t: n + 8, d: d };
+}
+function qrSvgFile(text) {
+  var p = qrPath(text);
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + p.t + ' ' + p.t + '" width="' + p.t * 10 + '" height="' + p.t * 10 + '" shape-rendering="crispEdges"><title>QR de registro</title><path fill="#000" d="' + p.d + '"/></svg>';
+}
+function qrPngBlob(text, px, cb) {
+  var q = qrMods(text), n = q.getModuleCount(), t = n + 8, m = Math.max(4, Math.ceil(px / t)), cv = document.createElement('canvas');
+  cv.width = cv.height = m * t;
+  var x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.fillStyle = '#000';
+  for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) if (q.isDark(r, c)) x.fillRect((c + 4) * m, (r + 4) * m, m, m);
+  cv.toBlob(cb, 'image/png');
+}
+function downloadBlob(name, blob) {
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+}
+function crc32(u8) {
+  var t = crc32.t;
+  if (!t) { t = crc32.t = []; for (var n = 0; n < 256; n++) { var k = n; for (var j = 0; j < 8; j++) k = k & 1 ? 0xEDB88320 ^ (k >>> 1) : k >>> 1; t[n] = k >>> 0; } }
+  var c = 0xFFFFFFFF;
+  for (var i = 0; i < u8.length; i++) c = t[(c ^ u8[i]) & 255] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+function zipStore(files) {
+  var enc = new TextEncoder(), chunks = [], cen = [], off = 0, cs = 0;
+  files.forEach(function (f) {
+    var nm = enc.encode(f.n), crc = crc32(f.d), sz = f.d.length;
+    var lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(12, 0x21, true);
+    lh.setUint32(14, crc, true); lh.setUint32(18, sz, true); lh.setUint32(22, sz, true); lh.setUint16(26, nm.length, true);
+    chunks.push(new Uint8Array(lh.buffer), nm, f.d);
+    var ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(14, 0x21, true);
+    ch.setUint32(16, crc, true); ch.setUint32(20, sz, true); ch.setUint32(24, sz, true); ch.setUint16(28, nm.length, true); ch.setUint32(42, off, true);
+    cen.push(new Uint8Array(ch.buffer), nm);
+    off += 30 + nm.length + sz; cs += 46 + nm.length;
+  });
+  var e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cs, true); e.setUint32(16, off, true);
+  return new Blob(chunks.concat(cen, [new Uint8Array(e.buffer)]), { type: 'application/zip' });
+}
+var QR_REGLAS = [
+  'Tamaño mínimo: 2.5 cm por lado, contando el margen blanco.',
+  'No recortar el margen blanco: debe quedar libre el ancho de 4 cuadritos alrededor.',
+  'Oscuro sobre fondo claro. Negro sobre blanco es lo más seguro. No invertir los colores.',
+  'No estirar ni deformar, y no poner logos ni dibujos encima del código.',
+  'El diseño va alrededor: marco, invitación («Escanea y gana premios») y logo.',
+  'Probar con dos celulares distintos (Android y iPhone) antes de imprimir el tiraje.',
+  'Un QR por sucursal: no mezclarlos.'
+];
+function qrLeeme() {
+  return 'QR DE REGISTRO · ' + S.config.negocio + '\n\n' +
+    'QUÉ ES\nCada código lleva al cliente a crear su tarjeta. Si el archivo tiene el nombre de una sucursal, los registros quedan marcados con esa sucursal.\n\n' +
+    'ARCHIVOS\nsvg/  Vectorial, fondo transparente. Para imprenta, lonas y empaques. Escala a cualquier tamaño sin perder nitidez.\n' +
+    'png/  Imagen de alta resolución con fondo blanco. Para Canva, Word y redes.\nenlaces.csv  La dirección que contiene cada código.\n\n' +
+    'REGLAS DE IMPRESIÓN\n' + QR_REGLAS.map(function (r, i) { return (i + 1) + '. ' + r; }).join('\n') + '\n\n' +
+    'IMPORTANTE\nEstos códigos apuntan a ' + urlBase() + '\nSi esa dirección cambia, los códigos ya impresos dejan de servir. Confirmar la dirección definitiva antes de imprimir el tiraje.\n';
+}
+function qrRegistros() {
+  var m = {};
+  S.clientes.forEach(function (c) { if (c.sucReg || c.campReg) { var k = (c.sucReg || '(general)') + '|' + (c.campReg || ''); m[k] = (m[k] || 0) + 1; } });
+  return Object.keys(m).map(function (k) { var p = k.split('|'); return { s: p[0], c: p[1], n: m[k] }; }).sort(function (a, b) { return b.n - a.n; });
+}
+function qrPrevHtml() {
+  if (typeof window.qrcode !== 'function') return '<p class="muted small">No cargó el generador de QR. Revisa la conexión y recarga.</p>';
+  var p = qrPath(urlRegistro(QRS.suc, QRS.camp));
+  return '<svg viewBox="0 0 ' + p.t + ' ' + p.t + '" width="200" height="200" shape-rendering="crispEdges" role="img" aria-label="Vista previa del QR de registro"><rect width="' + p.t + '" height="' + p.t + '" fill="#fff"/><path fill="#000" d="' + p.d + '"/></svg>';
+}
+function qrRefresh() {
+  if ($('#qr-prev')) $('#qr-prev').innerHTML = qrPrevHtml();
+  if ($('#qr-u')) $('#qr-u').value = urlRegistro(QRS.suc, QRS.camp);
+}
+function qrPanel() {
+  var sl = sucList(), demo = /github\.io|localhost|127\.0\.0\.1|^$/.test(location.hostname), reg = qrRegistros();
+  if (QRS.suc && sl.indexOf(QRS.suc) < 0) QRS.suc = '';
+  var extra = sl.filter(function (x) { return (S.config.sucursales || []).map(function (y) { return y.toLowerCase(); }).indexOf(x.toLowerCase()) < 0; });
+  return (demo ? '<div class="card"><b>Dirección de prueba.</b><p class="muted small" style="line-height:1.5;margin-top:4px">Estos códigos apuntan a ' + esc(location.hostname || 'este equipo') + '. Sirven para probar, no para imprimir tirajes: antes hay que tener la dirección definitiva de la tienda.</p></div>' : '') +
+    '<div class="card stack"><h2>Sucursales</h2><p class="muted small" style="line-height:1.5">Una por línea. Cada una tiene su propio QR y así se sabe de dónde viene cada registro.' + (extra.length ? ' Del equipo se suman solas: ' + esc(extra.join(', ')) + '.' : '') + '</p>' +
+    '<form data-f="sucs" class="stack" novalidate><div class="field"><label for="su-l">Sucursales</label><textarea id="su-l" rows="4">' + esc((S.config.sucursales || []).join('\n')) + '</textarea></div><div class="err-t" id="suErr" role="alert"></div><button class="btn sec">Guardar sucursales</button></form></div>' +
+    '<div class="card stack"><h2>QR de registro</h2><p class="muted small" style="line-height:1.5">Es el código que se imprime en mostrador, volantes y empaques. El cliente lo escanea y crea su tarjeta.</p>' +
+    '<div class="row"><div class="field"><label for="qr-s">Sucursal</label><select id="qr-s"><option value="">General (sin sucursal)</option>' + sl.map(function (x) { return '<option value="' + esc(x) + '"' + (QRS.suc === x ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></div>' +
+    '<div class="field"><label for="qr-c">Campaña (opcional)</label><input id="qr-c" maxlength="30" placeholder="Ej. volante-dic" value="' + esc(QRS.camp) + '"></div></div>' +
+    '<div class="qr" style="padding:16px"><div id="qr-prev">' + qrPrevHtml() + '</div></div>' +
+    '<div class="field"><label for="qr-u">Dirección que contiene</label><input id="qr-u" readonly value="' + esc(urlRegistro(QRS.suc, QRS.camp)) + '"></div>' +
+    '<div class="row"><button type="button" class="btn sec" data-a="qrcopy">Copiar enlace</button><button type="button" class="btn" data-a="qrsvg">Descargar SVG</button><button type="button" class="btn sec" data-a="qrpng">Descargar PNG</button></div>' +
+    '<button type="button" class="btn sec" data-a="qrzip">Descargar kit completo (ZIP: general y ' + pl(sl.length, 'sucursal', 'sucursales') + ')</button>' +
+    '<p class="muted small" style="line-height:1.5">El SVG es para imprenta (vectorial, fondo transparente). El PNG tiene fondo blanco y sirve para Canva o redes. El kit trae los dos formatos, el enlace de cada código y una hoja con las reglas de impresión.</p></div>' +
+    '<div class="card stack"><h2>Reglas de impresión</h2><ol style="margin:0;padding-left:20px;line-height:1.65;font-size:14px">' + QR_REGLAS.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ol></div>' +
+    '<div class="card stack"><h2>Registros por QR</h2>' + (reg.length ? '<div class="list">' + reg.map(function (x) { return '<div><span><b>' + esc(x.s) + '</b>' + (x.c ? ' · ' + esc(x.c) : '') + '</span><span class="pill">' + x.n + '</span></div>'; }).join('') + '</div>' : '<p class="muted small">Todavía no hay registros hechos desde un QR con sucursal o campaña.</p>') + '</div>';
+}
+function qrNombre(suc, ext) { return 'qr-registro-' + (slugT(S.config.negocio) || 'tienda') + '-' + (slugT(suc) || 'general') + (QRS.camp ? '-' + slugT(QRS.camp) : '') + '.' + ext; }
+function qrKit() {
+  var items = [{ s: '', n: 'general' }], used = { general: 1 }, files = [], enc = new TextEncoder(), csv = ['sucursal,campana,enlace'], neg = slugT(S.config.negocio) || 'tienda', camp = slugT(QRS.camp), i = 0;
+  sucList().forEach(function (x) { var b = slugT(x) || 'sucursal', k = b, z = 2; while (used[k]) k = b + '-' + (z++); used[k] = 1; items.push({ s: x, n: k }); });
+  function nm(it, dir, ext) { return dir + '/qr-registro-' + neg + '-' + it.n + (camp ? '-' + camp : '') + '.' + ext; }
+  function fin() {
+    files.push({ n: 'LEEME.txt', d: enc.encode(qrLeeme()) }, { n: 'enlaces.csv', d: enc.encode(csv.join('\n') + '\n') });
+    downloadBlob('qr-registro-' + neg + '.zip', zipStore(files)); toast('Kit descargado');
+  }
+  function next() {
+    if (i >= items.length) return fin();
+    var it = items[i++], u = urlRegistro(it.s, camp);
+    csv.push('"' + (it.s || 'General').replace(/"/g, '""') + '",' + camp + ',' + u);
+    files.push({ n: nm(it, 'svg', 'svg'), d: enc.encode(qrSvgFile(u)) });
+    qrPngBlob(u, 1200, function (b) { var fr = new FileReader(); fr.onload = function () { files.push({ n: nm(it, 'png', 'png'), d: new Uint8Array(fr.result) }); next(); }; fr.readAsArrayBuffer(b); });
+  }
+  next();
+}
+
 /* ---------- Tarjeta como imagen ---------- */
 function cargaImg(src, f) {
   if (!src) return f(null);
@@ -748,6 +891,8 @@ function route() {
   if (dinTimer) { clearInterval(dinTimer); dinTimer = null; }
   applyTheme();
   var h = location.hash.replace(/^#\/?/, '') || 'registro';
+  var qi = h.indexOf('?'), hq = qi >= 0 ? h.slice(qi + 1) : '';
+  if (qi >= 0) h = h.slice(0, qi) || 'registro';
   var p = h.split('/');
   setNav(p[0]);
   window.scrollTo(0, 0);
@@ -757,6 +902,7 @@ function route() {
   if (p[0] === 'ayuda') return gate(vAyuda);
   if (p[0] === 'caja') return gate(vCaja);
   if (p[0] === 'panel') return gate(function () { if (esAdmin()) return vPanel(); app.innerHTML = '<h1>Solo administradores</h1><p class="lead">Tu usuario no puede abrir el Panel.</p><a class="btn" href="#/caja">Ir a Caja</a>'; });
+  if (p[0] === 'registro') guardaOrigen(hq);
   if (p[0] === 'registro' && p[1]) sessionStorage.setItem('ref', p[1].toUpperCase());
   return vRegistro();
 }
@@ -1296,8 +1442,8 @@ function vPanel(tabActual) {
     (fondoOk() ? '<div class="row"><div class="field"><label for="d-velo">Velo claro sobre la imagen</label><select id="d-velo"><option value="0">Sin velo</option><option value="30">Suave</option><option value="55">Medio</option><option value="75">Fuerte</option></select><span class="muted small">Más velo = textos y sellos se leen mejor.</span></div><div class="field"><label>&nbsp;</label><button type="button" class="btn sec" data-a="quitarfondo">Quitar fondo</button></div></div>' : '') +
     '<div class="row"><button type="button" class="btn sec" data-a="quitarlogo">Quitar logo</button><button type="button" class="btn sec" data-a="resetdiseno">Restablecer diseño</button></div></div>' +
     '<div><div class="eyebrow" style="margin-bottom:8px">Vista previa</div><div id="dprev"></div></div></div></div>';
-  var TS = sessionStorage.getItem('tsec') === 'diseno' ? 'diseno' : 'portal';
-  var pTienda = '<div class="tabs sub">' + [['portal', 'Portal del cliente'], ['diseno', 'Diseño de la tarjeta']].map(function (t) { return '<button type="button" class="tab' + (TS === t[0] ? ' on' : '') + '" data-a="tsec" data-s="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>' + (TS === 'diseno' ? pTiendaDiseno : pTiendaPortal);
+  var TS = ({ diseno: 1, qr: 1 })[sessionStorage.getItem('tsec')] ? sessionStorage.getItem('tsec') : 'portal';
+  var pTienda = '<div class="tabs sub">' + [['portal', 'Portal'], ['diseno', 'Diseño'], ['qr', 'QR de registro']].map(function (t) { return '<button type="button" class="tab' + (TS === t[0] ? ' on' : '') + '" data-a="tsec" data-s="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>' + (TS === 'diseno' ? pTiendaDiseno : TS === 'qr' ? qrPanel() : pTiendaPortal);
   var CT = cfg.control || {};
   var pEquipo = '<h2 class="mt" id="s-equipo">Equipo y control</h2><form data-f="equipo" class="card stack" novalidate>' +
     '<p class="muted small" style="line-height:1.5">Cada persona entra con su propio PIN y todo lo que haga queda a su nombre y sucursal. Si no agregas a nadie, todos usan el PIN de Ajustes como administrador.</p>' +
@@ -1541,6 +1687,14 @@ var actions = {
   ptab: function (b) { ptabC = b.dataset.t; vPortal(portalId); window.scrollTo(0, 0); },
   tab: function (b) { var t = b.dataset.t; if (t === 'recompensas') { RW.v = 'lista'; RW.sec = 'rec'; } if (t === 'clientes') { CL.id = null; CL.sec = 'lista'; } if (t === 'mensajes' && !MD) MSEC = 'msg'; vPanel(b.dataset.t); window.scrollTo(0, 0); },
   tsec: function (b) { sessionStorage.setItem('tsec', b.dataset.s); vPanel('tienda'); },
+  qrcopy: function () {
+    var u = urlRegistro(QRS.suc, QRS.camp);
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(u).then(function () { toast('Enlace copiado'); }, function () { toast('No se pudo copiar'); });
+    else { var i = $('#qr-u'); if (i) { i.select(); try { document.execCommand('copy'); toast('Enlace copiado'); } catch (e) { toast('No se pudo copiar'); } } }
+  },
+  qrsvg: function () { if (!qrOk()) return; download(qrNombre(QRS.suc, 'svg'), qrSvgFile(urlRegistro(QRS.suc, QRS.camp)), 'image/svg+xml'); },
+  qrpng: function () { if (!qrOk()) return; qrPngBlob(urlRegistro(QRS.suc, QRS.camp), 2000, function (b) { downloadBlob(qrNombre(QRS.suc, 'png'), b); }); },
+  qrzip: function () { if (!qrOk()) return; qrKit(); },
   ocultarpasos: function () { S.config.pasosOculto = true; save(); vPanel(); },
   abrir: function (b) { sessionStorage.setItem('preq', b.dataset.id); location.hash = '#/caja'; },
   modo: function (b) {
@@ -2324,6 +2478,7 @@ app.addEventListener('input', function (e) {
   if (e.target.id === 'd-acc') setDiseno({ acento: e.target.value });
   if (e.target.id === 'd-bg') setDiseno({ fondo: e.target.value });
   if (e.target.id === 'd-tarj') { setDiseno({ tarjeta: e.target.value }); }
+  if (e.target.id === 'qr-c') { QRS.camp = e.target.value; qrRefresh(); }
 });
 app.addEventListener('change', function (e) {
   if (e.target.id === 'd-logotam') return setDiseno({ logoTam: e.target.value });
@@ -2335,6 +2490,7 @@ app.addEventListener('change', function (e) {
   if (e.target.id === 'd-velo') return setDiseno({ fondoVelo: +e.target.value });
   if (e.target.id === 'd-fondo') { if (e.target.files[0]) fondoDesdeArchivo(e.target.files[0]); return; }
   if (e.target.id === 'd-logo') { if (e.target.files[0]) logoDesdeArchivo(e.target.files[0]); return; }
+  if (e.target.id === 'qr-s') { QRS.suc = e.target.value; qrRefresh(); return; }
   if (e.target.id !== 'imp' || !e.target.files[0]) return;
   var rd = new FileReader();
   rd.onload = function () {
@@ -2373,8 +2529,15 @@ app.addEventListener('submit', function (e) {
     var c = { id: newId(), nombre: nombre, telefono: tel, correo: $('#correo').value.trim(), cumple: cumple,
       consentimiento: { fecha: now(), texto: S.config.aviso }, creado: now(), bloqueada: false, compras: 0, canjes: 0, historial: [], marketing: true };
     var rf = sessionStorage.getItem('ref'); if (rf && byId(rf)) c.refPor = rf;
+    var os = sessionStorage.getItem('orS'), oc = sessionStorage.getItem('orC');
+    if (os || oc) { c.origen = 'qr'; if (os) c.sucReg = sucNombre(os); if (oc) c.campReg = oc; }
     S.clientes.push(c); save();
     location.hash = '#/tarjeta/' + c.id;
+  } else if (k === 'sucs') {
+    var ls = $('#su-l').value.split('\n').map(function (x) { return x.trim().slice(0, 40); }).filter(Boolean), vs = {}, ou = [];
+    ls.forEach(function (x) { var kx = x.toLowerCase(); if (!vs[kx]) { vs[kx] = 1; ou.push(x); } });
+    if (ou.length > 200) { $('#suErr').textContent = 'Máximo 200 sucursales'; return; }
+    S.config.sucursales = ou; save(); toast('Sucursales guardadas'); var sy2 = scrollY; vPanel('tienda'); scrollTo(0, sy2);
   } else if (k === 'recuperar') {
     var r = find($('#rtel').value);
     if (r) location.hash = '#/tarjeta/' + r.id; else $('#recErr').textContent = 'No se encontró en este dispositivo';
@@ -2491,7 +2654,7 @@ app.addEventListener('submit', function (e) {
     S.config = { negocio: $('#a-neg').value.trim(),
       meses: meses, pin: $('#a-pin').value.trim(), aviso: $('#a-av').value.trim() || DEF.config.aviso,
       plantillas: { inactivos: $('#t-ina').value.trim() || DEF.config.plantillas.inactivos, cumple: $('#t-cum').value.trim() || DEF.config.plantillas.cumple, cerca: $('#t-cer').value.trim() || DEF.config.plantillas.cerca } };
-    ['acento', 'fondo', 'fuente', 'sello', 'logo', 'logoTam', 'logoNombre', 'fondoImg', 'fondoVelo', 'tarjeta', 'banda', 'selloImg', 'mensajes', 'emisiones', 'reglas', 'autos', 'bandeja', 'listasG', 'niveles', 'pasos', 'pasosOculto', 'portal', 'meta', 'premio', 'modo', 'minimo', 'pts', 'ref', 'equipo', 'control', 'respaldo'].forEach(function (k) { S.config[k] = keep[k]; });
+    ['acento', 'fondo', 'fuente', 'sello', 'logo', 'logoTam', 'logoNombre', 'fondoImg', 'fondoVelo', 'tarjeta', 'banda', 'selloImg', 'mensajes', 'emisiones', 'reglas', 'autos', 'bandeja', 'listasG', 'niveles', 'pasos', 'pasosOculto', 'portal', 'meta', 'premio', 'modo', 'minimo', 'pts', 'ref', 'equipo', 'sucursales', 'control', 'respaldo'].forEach(function (k) { S.config[k] = keep[k]; });
     save(); applyTheme(); toast('Ajustes guardados'); vPanel();
   }
 });
